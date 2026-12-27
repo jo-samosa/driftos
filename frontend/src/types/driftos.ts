@@ -4,7 +4,7 @@ export type OrbSource = "manual" | "ai_generated" | "etl_webhook";
 export type RunStatus = "SUCCESS" | "WARNING" | "FAILED";
 export type IdeaCategory = "skill_milestone" | "widget_idea" | "automation_concept";
 export type IdeaStage = "spark" | "prototyping" | "shipped";
-export type LayerId = "canvas" | "vault" | "pipelines" | "forge";
+export type LayerId = "canvas" | "vault" | "pipelines" | "forge" | "timeline";
 
 export interface Profile {
   id: number;
@@ -33,8 +33,56 @@ export interface Orb {
   source: OrbSource;
   pos_x: number;
   pos_y: number;
+  guide_json?: string | null;
   created_at: string;
   completed_at: string | null;
+}
+
+export interface ClarifyingQuestion {
+  id: string;
+  prompt: string;
+  options: string[];
+  allow_custom: boolean;
+}
+
+export interface OrbClarifyResponse {
+  needs_guidance: boolean;
+  draft_title: string;
+  suggested_track: TrackType;
+  assistant_note: string;
+  engine: "gemini" | "deterministic";
+  questions: ClarifyingQuestion[];
+}
+
+export interface TimelinePoint {
+  label: string;
+  xp_delta: number;
+  cumulative_xp: number;
+  track: TrackType;
+}
+
+export interface TimelineEvent {
+  event_id: string;
+  kind: "orb_completed" | "pipeline_reviewed" | "idea_shipped";
+  entity_id: number;
+  title: string;
+  subtitle: string;
+  track: TrackType;
+  xp_earned: number;
+  effort_mins: number | null;
+  linked_url: string | null;
+  completed_at: string;
+  orb: Orb | null;
+}
+
+export interface TimelineResponse {
+  total_completed: number;
+  total_xp_logged: number;
+  orbs_completed: number;
+  pipelines_reviewed: number;
+  ideas_shipped: number;
+  xp_series: TimelinePoint[];
+  events: TimelineEvent[];
 }
 
 export interface OrbCompleteResponse {

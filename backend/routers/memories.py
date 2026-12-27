@@ -18,6 +18,7 @@ from backend.models import (
 from backend.routers.orbs import pick_open_position
 from backend.services.ai_assistant import (
     analyze_memory,
+    generate_quest_guide_json,
     memory_to_orb_payload,
     synthesize_memories,
 )
@@ -143,6 +144,13 @@ def convert_memory_to_orb(
 
     proposal = memory_to_orb_payload(memory)
     pos_x, pos_y = pick_open_position(session)
+    guide_json = generate_quest_guide_json(
+        title=proposal.title,
+        description=proposal.description,
+        track=proposal.track,
+        effort_mins=proposal.effort_mins,
+        source="ai_generated",
+    )
     orb = Orb(
         title=proposal.title,
         description=proposal.description,
@@ -153,6 +161,7 @@ def convert_memory_to_orb(
         source="ai_generated",
         pos_x=pos_x,
         pos_y=pos_y,
+        guide_json=guide_json,
     )
     session.add(orb)
     session.commit()

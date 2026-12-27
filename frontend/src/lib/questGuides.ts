@@ -423,7 +423,46 @@ const TRACK_FALLBACK_GUIDES: Record<TrackType, (orb: Orb) => QuestGuide> = {
   }),
 };
 
+const VALID_DIAGRAM_KINDS = new Set<DiagramKind>([
+  "etl_review",
+  "architecture_diagram",
+  "idempotent_upsert",
+  "benefit_widget",
+  "gemini_triage",
+  "resume_metrics",
+  "dbt_lineage",
+  "generic_build",
+]);
+
 export function getQuestGuide(orb: Orb): QuestGuide {
+  if (orb.guide_json) {
+    try {
+      const parsed = JSON.parse(orb.guide_json);
+      if (parsed && Array.isArray(parsed.steps) && parsed.steps.length > 0) {
+        const rawKind = String(parsed.diagram_kind || "generic_build") as DiagramKind;
+        const diagramKind: DiagramKind = VALID_DIAGRAM_KINDS.has(rawKind)
+          ? rawKind
+          : "generic_build";
+        return {
+          tagline: String(parsed.tagline || `${orb.effort_mins}m focused quest`),
+          narrative: String(parsed.narrative || orb.description || orb.title),
+          diagramKind,
+          diagramCaption: String(parsed.diagram_caption || "Visual overview for this quest."),
+          steps: parsed.steps.map((s: { title?: string; detail?: string; tip?: string }) => ({
+            title: String(s.title || "Next step"),
+            detail: String(s.detail || ""),
+            tip: s.tip ? String(s.tip) : undefined,
+          })),
+          definitionOfDone: String(
+            parsed.definition_of_done || "Verify your result cleanly and claim your XP.",
+          ),
+        };
+      }
+    } catch {
+      // fall through to curated matcher below
+    }
+  }
+
   const matched = SPECIFIC_GUIDES.find((rule) => rule.match(orb));
   if (matched) {
     return matched.guide;

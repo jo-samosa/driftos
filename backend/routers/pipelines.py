@@ -23,7 +23,7 @@ from backend.models import (
     utc_now,
 )
 from backend.routers.orbs import pick_open_position
-from backend.services.ai_assistant import is_ai_enabled
+from backend.services.ai_assistant import generate_quest_guide_json, is_ai_enabled
 from backend.services.xp_engine import award_xp, build_profile_response
 
 router = APIRouter(prefix="/api/pipelines", tags=["pipelines"])
@@ -129,12 +129,21 @@ def ingest_pipeline_run(
         else "Clean run with zero quarantined rows"
     )
     pos_x, pos_y = pick_open_position(session)
+    orb_title = f"Review ETL Run: {run.pipeline_name}"
+    orb_desc = (
+        f"Status: {run.run_status} | {run.rows_loaded}/{run.rows_extracted} loaded, "
+        f"{run.rows_quarantined} quarantined. Notes: {anomaly_preview}."
+    )
+    guide_json = generate_quest_guide_json(
+        title=orb_title,
+        description=orb_desc,
+        track="data_etl",
+        effort_mins=15,
+        source="etl_webhook",
+    )
     orb = Orb(
-        title=f"Review ETL Run: {run.pipeline_name}",
-        description=(
-            f"Status: {run.run_status} | {run.rows_loaded}/{run.rows_extracted} loaded, "
-            f"{run.rows_quarantined} quarantined. Notes: {anomaly_preview}."
-        ),
+        title=orb_title,
+        description=orb_desc,
         track="data_etl",
         effort_mins=15,
         xp_reward=PIPELINE_REVIEW_XP,
@@ -142,6 +151,7 @@ def ingest_pipeline_run(
         source="etl_webhook",
         pos_x=pos_x,
         pos_y=pos_y,
+        guide_json=guide_json,
     )
     session.add(orb)
     session.commit()

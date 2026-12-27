@@ -17,7 +17,7 @@ from backend.models import (
     utc_now,
 )
 from backend.routers.orbs import pick_open_position
-from backend.services.ai_assistant import is_ai_enabled
+from backend.services.ai_assistant import generate_quest_guide_json, is_ai_enabled
 from backend.services.xp_engine import award_xp, build_profile_response
 
 router = APIRouter(prefix="/api/ideas", tags=["ideas"])
@@ -128,6 +128,13 @@ def spawn_orb_from_idea(
     }.get(idea.stage, "Build")
     title = f"{stage_verb}: {idea.title}"[:120]
     description = idea.notes or f"Move '{idea.title}' forward in the {idea.track} track."
+    guide_json = generate_quest_guide_json(
+        title=title,
+        description=description[:600],
+        track=idea.track,
+        effort_mins=30,
+        source="manual",
+    )
     orb = Orb(
         title=title,
         description=description[:600],
@@ -138,6 +145,7 @@ def spawn_orb_from_idea(
         source="manual",
         pos_x=pos_x,
         pos_y=pos_y,
+        guide_json=guide_json,
     )
     session.add(orb)
     session.commit()

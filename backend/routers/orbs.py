@@ -13,13 +13,22 @@ from backend.database import get_session
 from backend.models import (
     Memory,
     Orb,
+    OrbClarifyRequest,
+    OrbClarifyResponse,
     OrbCompleteResponse,
     OrbCreate,
+    OrbGenerateRequest,
     OrbShuffleRequest,
     OrbUpdate,
     utc_now,
 )
-from backend.services.ai_assistant import is_ai_enabled, synthesize_memories
+from backend.services.ai_assistant import (
+    build_guided_orb_spec,
+    clarify_orb_idea,
+    generate_quest_guide_json,
+    is_ai_enabled,
+    synthesize_memories,
+)
 from backend.services.xp_engine import award_xp, build_profile_response
 
 router = APIRouter(prefix="/api/orbs", tags=["orbs"])
@@ -82,15 +91,24 @@ def list_orbs(
 
 @router.post("", response_model=Orb, status_code=201)
 def create_orb(payload: OrbCreate, session: Session = Depends(get_session)) -> Orb:
-    """Create a new floating reminder orb."""
+    """Create a new floating reminder orb with a persisted step-by-step quest guide."""
     pos_x, pos_y = (
         (payload.pos_x, payload.pos_y)
         if payload.pos_x is not None and payload.pos_y is not None
         else pick_open_position(session)
     )
+    clean_title = payload.title.strip()
+    clean_desc = payload.description.strip()
+    guide_json = generate_quest_guide_json(
+        title=clean_title,
+        description=clean_desc,
+        track=payload.track,
+        effort_mins=payload.effort_mins,
+        source=payload.source,
+    )
     orb = Orb(
-        title=payload.title.strip(),
-        description=payload.description.strip(),
+        title=clean_title,
+        description=clean_desc,
         track=payload.track,
         effort_mins=payload.effort_mins,
         xp_reward=payload.xp_reward,
@@ -98,6 +116,65 @@ def create_orb(payload: OrbCreate, session: Session = Depends(get_session)) -> O
         source=payload.source,
         pos_x=pos_x,
         pos_y=pos_y,
+        guide_json=guide_json,
+    )
+    session.add(orb)
+    session.commit()
+    session.refresh(orb)
+    return orb
+
+
+@router.post("/clarify", response_model=OrbClarifyResponse)
+def clarify_orb(
+    payload: OrbClarifyRequest,
+    session: Session = Depends(get_session),
+) -> OrbClarifyResponse:
+    """Ask 2-3 quick clarifying questions before generating a tailored quest orb."""
+    memories = list(
+        session.exec(
+            select(Memory).order_by(Memory.pinned.desc(), Memory.created_at.desc())
+        ).all()
+    )
+    return clarify_orb_idea(
+        idea=payload.idea,
+        explicit_track=payload.track,
+        from_memories=payload.from_memories,
+        memories=memories,
+    )
+
+
+@router.post("/generate", response_model=Orb, status_code=201)
+def generate_guided_orb(
+    payload: OrbGenerateRequest,
+    session: Session = Depends(get_session),
+) -> Orb:
+    """Generate a tailored floating orb + full step-by-step guide from idea + clarifying answers."""
+    memories = list(
+        session.exec(
+            select(Memory).order_by(Memory.pinned.desc(), Memory.created_at.desc())
+        ).all()
+    )
+    title, description, track, effort_mins, xp_reward, source, guide_json = build_guided_orb_spec(
+        idea=payload.idea,
+        explicit_track=payload.track,
+        from_memories=payload.from_memories,
+        memories=memories,
+        answers=payload.answers,
+        effort_override=payload.effort_mins,
+        xp_override=payload.xp_reward,
+    )
+    pos_x, pos_y = pick_open_position(session)
+    orb = Orb(
+        title=title,
+        description=description,
+        track=track,
+        effort_mins=effort_mins,
+        xp_reward=xp_reward,
+        status="floating",
+        source=source,
+        pos_x=pos_x,
+        pos_y=pos_y,
+        guide_json=guide_json,
     )
     session.add(orb)
     session.commit()
@@ -221,6 +298,13 @@ def spawn_orb_from_memories(session: Session = Depends(get_session)) -> Orb:
     )
 
     pos_x, pos_y = pick_open_position(session)
+    guide_json = generate_quest_guide_json(
+        title=chosen.title,
+        description=chosen.description,
+        track=chosen.track,
+        effort_mins=chosen.effort_mins,
+        source="ai_generated",
+    )
     orb = Orb(
         title=chosen.title,
         description=chosen.description,
@@ -231,6 +315,7 @@ def spawn_orb_from_memories(session: Session = Depends(get_session)) -> Orb:
         source="ai_generated",
         pos_x=pos_x,
         pos_y=pos_y,
+        guide_json=guide_json,
     )
     session.add(orb)
     session.commit()

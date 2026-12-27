@@ -210,23 +210,25 @@ export function QuestGuideModal({
             >
               Close
             </button>
-            <button
-              type="button"
-              disabled={completing}
-              onClick={async () => {
-                setCompleting(true);
-                try {
-                  await onComplete(orb);
-                  onClose();
-                } finally {
-                  setCompleting(false);
-                }
-              }}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-emerald-300/50 bg-emerald-400/20 px-4 py-2 text-xs font-semibold text-emerald-100 hover:bg-emerald-400/30 disabled:opacity-50"
-            >
-              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-              <span>{completing ? "Completing..." : `Complete Orb (+${orb.xp_reward} XP)`}</span>
-            </button>
+            {orb.status !== "completed" && (
+              <button
+                type="button"
+                disabled={completing}
+                onClick={async () => {
+                  setCompleting(true);
+                  try {
+                    await onComplete(orb);
+                    onClose();
+                  } finally {
+                    setCompleting(false);
+                  }
+                }}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-emerald-300/50 bg-emerald-400/20 px-4 py-2 text-xs font-semibold text-emerald-100 hover:bg-emerald-400/30 disabled:opacity-50"
+              >
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                <span>{completing ? "Completing..." : `Complete Orb (+${orb.xp_reward} XP)`}</span>
+              </button>
+            )}
           </div>
         </div>
       </div>

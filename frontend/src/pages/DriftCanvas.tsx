@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { DriftOrb } from "../components/DriftOrb";
+import { GuidedOrbModal } from "../components/GuidedOrbModal";
 import { ModalDialog } from "../components/ModalDialog";
 import { QuestGuideModal } from "../components/QuestGuideModal";
 import { getTrackMeta, TRACK_LIST } from "../lib/tracks";
@@ -34,7 +35,7 @@ interface DriftCanvasProps {
   onSnoozeOrb: (orb: Orb) => Promise<void>;
   onDeleteOrb: (orb: Orb) => Promise<void>;
   onShuffleOrbs: (restoreSnoozed: boolean) => Promise<void>;
-  onSpawnFromMemories: () => Promise<void>;
+  onGuidedOrbCreated: (orb: Orb, message: string) => void;
   onBrainstormOrb: (orb: Orb) => void;
   onSpawnSubNote: (orb: Orb, content: string) => Promise<void>;
   onCreateOrb: (payload: {
@@ -46,6 +47,7 @@ interface DriftCanvasProps {
   }) => Promise<void>;
   onOpenNewOrbModal: () => void;
   onCloseNewOrbModal: () => void;
+  onNotifyError: (msg: string) => void;
 }
 
 export function DriftCanvas({
@@ -60,12 +62,13 @@ export function DriftCanvas({
   onSnoozeOrb,
   onDeleteOrb,
   onShuffleOrbs,
-  onSpawnFromMemories,
+  onGuidedOrbCreated,
   onBrainstormOrb,
   onSpawnSubNote,
   onCreateOrb,
   onOpenNewOrbModal,
   onCloseNewOrbModal,
+  onNotifyError,
 }: DriftCanvasProps) {
   const [isMotionPaused, setIsMotionPaused] = useState(false);
   const [subNoteText, setSubNoteText] = useState("");
@@ -73,20 +76,9 @@ export function DriftCanvas({
   const [burstOrbId, setBurstOrbId] = useState<number | null>(null);
   const [guideOrb, setGuideOrb] = useState<Orb | null>(null);
   const [confirmDeleteOrb, setConfirmDeleteOrb] = useState<Orb | null>(null);
-
-  // New Orb Modal form state
-  const [newTitle, setNewTitle] = useState("");
-  const [newDesc, setNewDesc] = useState("");
-  const [newTrack, setNewTrack] = useState<TrackType>("data_etl");
-  const [newEffort, setNewEffort] = useState<number>(15);
-  const [newXp, setNewXp] = useState<number>(90);
+  const [guidedFromMemories, setGuidedFromMemories] = useState(false);
 
   const subNoteId = useId();
-  const titleInputId = useId();
-  const descInputId = useId();
-  const trackSelectId = useId();
-  const effortSelectId = useId();
-  const xpInputId = useId();
 
   const visibleOrbs = useMemo(() => {
     return orbs.filter((orb) => {
@@ -143,26 +135,14 @@ export function DriftCanvas({
     }
   };
 
-  const handleNewOrbSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!newTitle.trim()) return;
-    setBusyAction("create");
-    try {
-      await onCreateOrb({
-        title: newTitle.trim(),
-        description: newDesc.trim(),
-        track: newTrack,
-        effort_mins: newEffort,
-        xp_reward: newXp,
-      });
-      setNewTitle("");
-      setNewDesc("");
-      setNewEffort(15);
-      setNewXp(90);
-      onCloseNewOrbModal();
-    } finally {
-      setBusyAction(null);
-    }
+  const openGuidedFromMemories = () => {
+    setGuidedFromMemories(true);
+    onOpenNewOrbModal();
+  };
+
+  const handleCloseOrbModal = () => {
+    setGuidedFromMemories(false);
+    onCloseNewOrbModal();
   };
 
   const selectedTrack = selectedOrb ? getTrackMeta(selectedOrb.track) : null;
@@ -177,7 +157,7 @@ export function DriftCanvas({
             Drift Canvas
           </h1>
           <p className="mt-0.5 text-sm text-slate-300">
-            Browse your floating quest orbs — tap any orb to complete, brainstorm, log a note, or delete it.
+            Browse your floating quest orbs — tap any orb to read its step-by-step guide, complete, brainstorm, or delete it.
           </p>
         </div>
 
@@ -240,18 +220,11 @@ export function DriftCanvas({
           <button
             type="button"
             disabled={busyAction !== null}
-            onClick={async () => {
-              setBusyAction("spawn");
-              try {
-                await onSpawnFromMemories();
-              } finally {
-                setBusyAction(null);
-              }
-            }}
+            onClick={openGuidedFromMemories}
             className="inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border border-pink-400/40 bg-pink-400/14 px-3 py-1.5 text-xs font-semibold text-pink-100 hover:border-pink-300/70 hover:bg-pink-400/22 disabled:opacity-50"
           >
             <Wand2 className="h-3.5 w-3.5 text-pink-300" aria-hidden="true" />
-            <span>{busyAction === "spawn" ? "Spawning..." : "Spawn Idea"}</span>
+            <span>Spawn Idea</span>
           </button>
         </div>
       </div>
@@ -313,7 +286,6 @@ export function DriftCanvas({
 
       {/* Scrollable Bioluminescent Observatory Field */}
       <div className="glass-panel relative min-h-[24rem] w-full overflow-hidden rounded-[2rem] px-5 pt-6 pb-12 shadow-[0_24px_80px_rgba(0,0,0,0.5)] sm:px-7 sm:pt-8 sm:pb-14">
-        {/* Subtle observatory depth rings (ambient, non-intrusive) */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 overflow-hidden"
@@ -334,12 +306,12 @@ export function DriftCanvas({
               Clear Observatory Sky
             </h2>
             <p className="mt-1.5 max-w-md text-sm text-slate-300">
-              No floating orbs match this filter right now. Spawn a fresh quest from your Memory Vault or create a custom micro-action.
+              No floating orbs match this filter right now. Spawn a guided quest from your Memory Vault or build a custom orb.
             </p>
             <div className="mt-5 flex flex-wrap justify-center gap-2.5">
               <button
                 type="button"
-                onClick={onSpawnFromMemories}
+                onClick={openGuidedFromMemories}
                 className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-pink-400/45 bg-pink-400/18 px-4 py-2 text-sm font-semibold text-pink-100 hover:bg-pink-400/28"
               >
                 <Wand2 className="h-4 w-4" aria-hidden="true" />
@@ -347,7 +319,10 @@ export function DriftCanvas({
               </button>
               <button
                 type="button"
-                onClick={onOpenNewOrbModal}
+                onClick={() => {
+                  setGuidedFromMemories(false);
+                  onOpenNewOrbModal();
+                }}
                 className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-cyan-400/45 bg-cyan-400/18 px-4 py-2 text-sm font-semibold text-cyan-100 hover:bg-cyan-400/28"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
@@ -542,116 +517,15 @@ export function DriftCanvas({
         )}
       </AnimatePresence>
 
-      {/* Native <dialog> Modal for Creating a New Orb */}
-      <ModalDialog
+      {/* Guided Quest Builder (with Clarifying Questions) + Quick Manual Modal */}
+      <GuidedOrbModal
         open={newOrbModalOpen}
-        onClose={onCloseNewOrbModal}
-        title="Spawn Floating Orb"
-        subtitle="Add a small, guilt-free micro-quest to your Drift Canvas."
-      >
-        <form onSubmit={handleNewOrbSubmit} className="space-y-4">
-          <div>
-            <label htmlFor={titleInputId} className="block text-sm font-medium text-slate-200">
-              Action Title
-            </label>
-            <input
-              id={titleInputId}
-              type="text"
-              required
-              autoFocus
-              maxLength={140}
-              value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
-              placeholder="e.g., Add duplicate-ID check to ETL script"
-              className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950/90 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-400"
-            />
-          </div>
-
-          <div>
-            <label htmlFor={descInputId} className="block text-sm font-medium text-slate-200">
-              Context or Definition of Done
-            </label>
-            <textarea
-              id={descInputId}
-              rows={3}
-              value={newDesc}
-              onChange={(e) => setNewDesc(e.target.value)}
-              placeholder="What does completing this micro-quest look like?"
-              className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950/90 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-400"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div>
-              <label htmlFor={trackSelectId} className="block text-sm font-medium text-slate-200">
-                Skill Track
-              </label>
-              <select
-                id={trackSelectId}
-                value={newTrack}
-                onChange={(e) => setNewTrack(e.target.value as TrackType)}
-                className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white"
-              >
-                {TRACK_LIST.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor={effortSelectId} className="block text-sm font-medium text-slate-200">
-                Effort
-              </label>
-              <select
-                id={effortSelectId}
-                value={newEffort}
-                onChange={(e) => setNewEffort(Number(e.target.value))}
-                className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white"
-              >
-                <option value={5}>5 min</option>
-                <option value={15}>15 min</option>
-                <option value={30}>30 min</option>
-                <option value={60}>60 min</option>
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor={xpInputId} className="block text-sm font-medium text-slate-200">
-                XP Reward
-              </label>
-              <input
-                id={xpInputId}
-                type="number"
-                min={25}
-                max={250}
-                step={5}
-                value={newXp}
-                onChange={(e) => setNewXp(Number(e.target.value))}
-                className="tabular-mono mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white"
-              />
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-2.5 pt-2">
-            <button
-              type="button"
-              onClick={onCloseNewOrbModal}
-              className="min-h-10 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 text-sm font-medium text-slate-200 hover:border-slate-500 hover:text-white"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={!newTitle.trim() || busyAction === "create"}
-              className="min-h-10 rounded-xl border border-cyan-300/50 bg-cyan-400/20 px-4 py-2 text-sm font-semibold text-cyan-100 hover:bg-cyan-400/30 disabled:opacity-50"
-            >
-              {busyAction === "create" ? "Spawning..." : "Launch Orb"}
-            </button>
-          </div>
-        </form>
-      </ModalDialog>
+        initialFromMemories={guidedFromMemories}
+        onClose={handleCloseOrbModal}
+        onOrbCreated={onGuidedOrbCreated}
+        onCreateManualOrb={onCreateOrb}
+        onError={onNotifyError}
+      />
 
       {/* Deep Step-by-Step Quest Field Guide Modal */}
       <QuestGuideModal

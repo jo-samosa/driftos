@@ -41,6 +41,7 @@ class Orb(SQLModel, table=True):
     source: str = Field(default="manual")
     pos_x: float = Field(default=50.0)
     pos_y: float = Field(default=50.0)
+    guide_json: Optional[str] = Field(default=None)
     created_at: datetime = Field(default_factory=utc_now)
     completed_at: Optional[datetime] = Field(default=None)
 
@@ -255,3 +256,80 @@ class IdeaUpdateResponse(BaseModel):
     idea: IdeaNode
     profile: ProfileResponse
     xp_awarded: int = 0
+
+
+class QuestStepSchema(BaseModel):
+    title: str
+    detail: str
+    tip: Optional[str] = None
+
+
+class QuestGuideSchema(BaseModel):
+    tagline: str
+    narrative: str
+    diagram_kind: str
+    diagram_caption: str
+    steps: list[QuestStepSchema]
+    definition_of_done: str
+
+
+class ClarifyingQuestion(BaseModel):
+    id: str
+    prompt: str
+    options: list[str]
+    allow_custom: bool = True
+
+
+class OrbClarifyRequest(BaseModel):
+    idea: str = PydanticField(default="", max_length=600)
+    track: Optional[TrackType] = None
+    from_memories: bool = False
+
+
+class OrbClarifyResponse(BaseModel):
+    needs_guidance: bool = True
+    draft_title: str
+    suggested_track: TrackType
+    assistant_note: str
+    engine: Literal["gemini", "deterministic"]
+    questions: list[ClarifyingQuestion]
+
+
+class OrbGenerateRequest(BaseModel):
+    idea: str = PydanticField(default="", max_length=600)
+    track: Optional[TrackType] = None
+    from_memories: bool = False
+    answers: dict[str, str] = PydanticField(default_factory=dict)
+    effort_mins: Optional[int] = PydanticField(default=None, ge=5, le=180)
+    xp_reward: Optional[int] = PydanticField(default=None, ge=10, le=500)
+
+
+class TimelinePoint(BaseModel):
+    label: str
+    xp_delta: int
+    cumulative_xp: int
+    track: str
+
+
+class TimelineEvent(BaseModel):
+    event_id: str
+    kind: Literal["orb_completed", "pipeline_reviewed", "idea_shipped"]
+    entity_id: int
+    title: str
+    subtitle: str
+    track: str
+    xp_earned: int
+    effort_mins: Optional[int] = None
+    linked_url: Optional[str] = None
+    completed_at: datetime
+    orb: Optional[Orb] = None
+
+
+class TimelineResponse(BaseModel):
+    total_completed: int
+    total_xp_logged: int
+    orbs_completed: int
+    pipelines_reviewed: int
+    ideas_shipped: int
+    xp_series: list[TimelinePoint]
+    events: list[TimelineEvent]

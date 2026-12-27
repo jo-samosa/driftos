@@ -14,7 +14,7 @@ from sqlmodel import Session
 
 from backend.database import get_database_dialect, get_session, init_db
 from backend.models import ProfileResponse, ProfileUpdate
-from backend.routers import ideas, memories, orbs, pipelines
+from backend.routers import ideas, memories, orbs, pipelines, timeline
 from backend.seed import seed_database
 from backend.services.ai_assistant import is_ai_enabled
 from backend.services.xp_engine import build_profile_response, get_or_create_profile
@@ -56,6 +56,7 @@ app.include_router(orbs.router)
 app.include_router(memories.router)
 app.include_router(pipelines.router)
 app.include_router(ideas.router)
+app.include_router(timeline.router)
 
 
 @app.get("/api/health", tags=["system"])

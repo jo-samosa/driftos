@@ -6,11 +6,13 @@ import type {
   Memory,
   MemorySynthesizeResponse,
   Orb,
+  OrbClarifyResponse,
   OrbCompleteResponse,
   OrbStatus,
   PipelineDeckResponse,
   PipelineReviewResponse,
   Profile,
+  TimelineResponse,
   TrackType,
 } from "../types/driftos";
 
@@ -104,6 +106,27 @@ export const api = {
     request<Orb>("/api/orbs/spawn-from-memories", {
       method: "POST",
     }),
+
+  clarifyOrb: (payload: { idea?: string; track?: TrackType; from_memories?: boolean }) =>
+    request<OrbClarifyResponse>("/api/orbs/clarify", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  generateOrb: (payload: {
+    idea?: string;
+    track?: TrackType;
+    from_memories?: boolean;
+    answers: Record<string, string>;
+    effort_mins?: number;
+    xp_reward?: number;
+  }) =>
+    request<Orb>("/api/orbs/generate", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getTimeline: () => request<TimelineResponse>("/api/timeline"),
 
   listMemories: (params?: { q?: string; track?: TrackType; pinned?: boolean }) => {
     const query = new URLSearchParams();

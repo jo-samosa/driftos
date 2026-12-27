@@ -1,4 +1,4 @@
-import { BrainCircuit, Compass, Orbit, Workflow } from "lucide-react";
+import { BrainCircuit, Compass, History, Orbit, Workflow } from "lucide-react";
 import type { LayerId } from "../types/driftos";
 
 interface NavDockProps {
@@ -8,6 +8,7 @@ interface NavDockProps {
   memoriesCount: number;
   unreviewedRunsCount: number;
   ideasCount: number;
+  completedCount: number;
 }
 
 const NAV_ITEMS: Array<{
@@ -20,6 +21,7 @@ const NAV_ITEMS: Array<{
   { id: "vault", label: "Memory Vault", shortLabel: "Memory", icon: BrainCircuit },
   { id: "pipelines", label: "Pipeline Deck", shortLabel: "Pipelines", icon: Workflow },
   { id: "forge", label: "Idea Forge", shortLabel: "Forge", icon: Compass },
+  { id: "timeline", label: "Timeline", shortLabel: "Log", icon: History },
 ];
 
 export function NavDock({
@@ -29,12 +31,14 @@ export function NavDock({
   memoriesCount,
   unreviewedRunsCount,
   ideasCount,
+  completedCount,
 }: NavDockProps) {
   const counts: Record<LayerId, number> = {
     canvas: floatingCount,
     vault: memoriesCount,
     pipelines: unreviewedRunsCount,
     forge: ideasCount,
+    timeline: completedCount,
   };
 
   return (
@@ -48,6 +52,7 @@ export function NavDock({
           const isCurrent = activeLayer === item.id;
           const badgeValue = counts[item.id];
           const isAlertBadge = item.id === "pipelines" && badgeValue > 0;
+          const isTimelineBadge = item.id === "timeline" && badgeValue > 0;
 
           return (
             <li key={item.id}>
@@ -72,14 +77,18 @@ export function NavDock({
                     className={`tabular-mono inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-semibold ${
                       isAlertBadge
                         ? "border border-amber-400/50 bg-amber-400/20 text-amber-200"
-                        : isCurrent
-                          ? "bg-cyan-400/25 text-cyan-100"
-                          : "bg-slate-800 text-slate-300"
+                        : isTimelineBadge
+                          ? "border border-emerald-400/40 bg-emerald-400/16 text-emerald-200"
+                          : isCurrent
+                            ? "bg-cyan-400/25 text-cyan-100"
+                            : "bg-slate-800 text-slate-300"
                     }`}
                     aria-label={
                       isAlertBadge
                         ? `${badgeValue} unreviewed pipeline runs`
-                        : `${badgeValue} items`
+                        : isTimelineBadge
+                          ? `${badgeValue} completed milestones`
+                          : `${badgeValue} items`
                     }
                   >
                     {badgeValue}

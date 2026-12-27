@@ -55,11 +55,21 @@ engine = build_engine(DATABASE_URL)
 
 
 def init_db(target_engine=None) -> None:
-    """Create all SQLModel tables if they do not exist."""
+    """Create all SQLModel tables and apply lightweight additive migrations safely."""
     # Import models so metadata is populated before create_all.
+    from sqlalchemy import inspect, text
     from backend import models  # noqa: F401
 
-    SQLModel.metadata.create_all(target_engine or engine)
+    active_engine = target_engine or engine
+    SQLModel.metadata.create_all(active_engine)
+
+    # Additive column migration for existing SQLite / PostgreSQL databases
+    inspector = inspect(active_engine)
+    if "orb" in inspector.get_table_names():
+        cols = {col["name"] for col in inspector.get_columns("orb")}
+        if "guide_json" not in cols:
+            with active_engine.begin() as conn:
+                conn.execute(text("ALTER TABLE orb ADD COLUMN guide_json TEXT"))
 
 
 def get_session() -> Generator[Session, None, None]:

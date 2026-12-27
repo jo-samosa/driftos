@@ -13,7 +13,27 @@ import os
 import re
 from typing import Literal
 
-from backend.models import Memory, ProposedQuest, TrackType, VALID_TRACKS
+from backend.models import (
+    ClarifyingQuestion,
+    Memory,
+    OrbClarifyResponse,
+    ProposedQuest,
+    QuestGuideSchema,
+    QuestStepSchema,
+    TrackType,
+    VALID_TRACKS,
+)
+
+VALID_DIAGRAM_KINDS: tuple[str, ...] = (
+    "etl_review",
+    "architecture_diagram",
+    "idempotent_upsert",
+    "benefit_widget",
+    "gemini_triage",
+    "resume_metrics",
+    "dbt_lineage",
+    "generic_build",
+)
 
 TRACK_KEYWORDS: dict[TrackType, tuple[str, ...]] = {
     "data_etl": (
@@ -449,3 +469,558 @@ def synthesize_memories(
             proposals.append(backup)
 
     return summary, "deterministic", proposals[:3]
+
+
+def _pick_diagram_kind(title: str, description: str, track: str, source: str) -> str:
+    combined = f"{title} {description}".lower()
+    if source == "etl_webhook" or "review etl" in combined or "quarantine" in combined:
+        return "etl_review"
+    if "mermaid" in combined or "architecture" in combined or "diagram" in combined:
+        return "architecture_diagram"
+    if "idempot" in combined or "upsert" in combined or "duplicate" in combined:
+        return "idempotent_upsert"
+    if any(k in combined for k in ("benefit", "estimator", "calculator", "cob", "deductible")):
+        return "benefit_widget"
+    if "dbt" in combined or "staging" in combined or "mart_" in combined or "warehouse" in combined:
+        return "dbt_lineage"
+    if any(k in combined for k in ("gemini", "triage", "prompt", "llm", "summarize", "agent")):
+        return "gemini_triage"
+    if any(k in combined for k in ("resume", "metric", "readme", "portfolio", "interview", "linkedin")):
+        return "resume_metrics"
+    track_defaults = {
+        "data_etl": "etl_review",
+        "app_dev": "generic_build",
+        "ai_auto": "gemini_triage",
+        "portfolio": "resume_metrics",
+        "wildcard": "generic_build",
+    }
+    return track_defaults.get(track, "generic_build")
+
+
+def _diagram_caption_for(kind: str, subject: str) -> str:
+    captions = {
+        "etl_review": f"Flow for {subject}: validate raw non-PHI rows, split clean loads from quarantined anomalies, and log your review.",
+        "architecture_diagram": f"System map for {subject}: keep boundaries, APIs, and storage choices legible at a glance.",
+        "idempotent_upsert": f"Idempotency blueprint for {subject}: repeating the exact same run leaves row counts clean with zero duplicates.",
+        "benefit_widget": f"Calculation blueprint for {subject}: transparent step-by-step inputs and breakdown using strictly synthetic data.",
+        "gemini_triage": f"AI workflow blueprint for {subject}: deterministic guardrails wrap a structured prompt with safe offline fallback.",
+        "resume_metrics": f"Impact blueprint for {subject}: turn raw tools into concrete Action + Stack + Verifiable Metric proof.",
+        "dbt_lineage": f"Lineage blueprint for {subject}: raw landing data → tested staging layer → decision-ready mart summary.",
+        "generic_build": f"Execution loop for {subject}: scope one crisp slice, build hands-on, verify edge cases, and log your takeaway.",
+    }
+    return captions.get(kind, captions["generic_build"])
+
+
+def generate_quest_guide_json(
+    title: str,
+    description: str,
+    track: str,
+    effort_mins: int = 15,
+    source: str = "manual",
+    answers: dict[str, str] | None = None,
+) -> str:
+    """Generate and serialize a rich QuestGuideSchema for any newly created/spawned orb."""
+    clean_title = _clean_text(title)
+    clean_desc = _clean_text(description)
+    safe_track = track if track in VALID_TRACKS else "wildcard"
+    clean_answers = {
+        k: _clean_text(v) for k, v in (answers or {}).items() if _clean_text(v)
+    }
+
+    if is_ai_enabled():
+        answers_block = (
+            "\n".join(f"- {k}: {v}" for k, v in clean_answers.items())
+            if clean_answers
+            else "(none)"
+        )
+        prompt = (
+            "You are DriftOS, a practical IT Analytics, Data Engineering, Web App, and AI Automation coach. "
+            "Create a motivating, concrete step-by-step quest guide in strict JSON for this floating orb:\n"
+            '{"tagline": "short <= 80 char hook", '
+            '"narrative": "2-3 clear plain-English sentences explaining what this task achieves and why it builds real engineering credibility", '
+            f'"diagram_kind": "one of {", ".join(VALID_DIAGRAM_KINDS)}", '
+            '"diagram_caption": "1 clear sentence explaining the simple visual diagram", '
+            '"steps": [{"title": "action title", "detail": "concrete step instruction", "tip": "optional concise pro tip"}], '
+            '"definition_of_done": "1 concrete verifiable completion check"}\n'
+            "Provide 4 actionable steps. Strictly non-PHI.\n\n"
+            f"Title: {clean_title}\n"
+            f"Description: {clean_desc or '(none)'}\n"
+            f"Track: {safe_track}\n"
+            f"Effort: {effort_mins} minutes\n"
+            f"User clarifying answers:\n{answers_block}"
+        )
+        parsed = _call_gemini_json(prompt)
+        if isinstance(parsed, dict) and isinstance(parsed.get("steps"), list) and parsed["steps"]:
+            raw_kind = str(parsed.get("diagram_kind") or "")
+            diagram_kind = (
+                raw_kind
+                if raw_kind in VALID_DIAGRAM_KINDS
+                else _pick_diagram_kind(clean_title, clean_desc, safe_track, source)
+            )
+            steps: list[QuestStepSchema] = []
+            for s in parsed["steps"][:5]:
+                if isinstance(s, dict) and s.get("title"):
+                    steps.append(
+                        QuestStepSchema(
+                            title=str(s["title"]).strip()[:110],
+                            detail=str(s.get("detail") or "").strip()[:360],
+                            tip=str(s["tip"]).strip()[:220] if s.get("tip") else None,
+                        )
+                    )
+            if steps:
+                guide = QuestGuideSchema(
+                    tagline=str(parsed.get("tagline") or f"Focused {effort_mins}m builder sprint").strip()[:120],
+                    narrative=str(parsed.get("narrative") or clean_desc or clean_title).strip()[:700],
+                    diagram_kind=diagram_kind,
+                    diagram_caption=str(
+                        parsed.get("diagram_caption") or _diagram_caption_for(diagram_kind, clean_title)
+                    ).strip()[:240],
+                    steps=steps,
+                    definition_of_done=str(
+                        parsed.get("definition_of_done")
+                        or f"Completed '{clean_title}' and logged your key takeaway in DriftOS."
+                    ).strip()[:280],
+                )
+                return guide.model_dump_json()
+
+    # Deterministic context-aware guide builder (tailored to exact title, track & answers)
+    diagram_kind = _pick_diagram_kind(clean_title, clean_desc, safe_track, source)
+    target_project = clean_answers.get("project") or clean_answers.get("context") or ""
+    deliverable = clean_answers.get("deliverable") or clean_answers.get("output") or ""
+    focus_angle = clean_answers.get("focus") or ""
+
+    track_narratives = {
+        "data_etl": (
+            f"This quest sharpens real-world data engineering discipline around '{clean_title}'. "
+            "Instead of one-off scripts, focusing on explicit validation rules, clean quarantine handling, "
+            "and repeatable execution gives you verifiable engineering proof for analytics and compliance roles."
+        ),
+        "app_dev": (
+            f"Shipping '{clean_title}' builds momentum through a small, tactile product slice you can actually click and demo. "
+            "Keeping scope tight, state predictable, and configuration environment-driven ensures it stays portfolio-ready."
+        ),
+        "ai_auto": (
+            f"'{clean_title}' connects deterministic software guardrails with focused AI assistance. "
+            "Pairing structured prompts with predictable fallbacks makes your workflow reliable enough to run on a schedule or show clients."
+        ),
+        "portfolio": (
+            f"'{clean_title}' turns behind-the-scenes effort into clear, 30-second proof of engineering judgment. "
+            "Hiring managers look for concrete architecture, trade-offs, and measurable outcomes rather than bare tool lists."
+        ),
+        "wildcard": (
+            f"Treat '{clean_title}' as a guilt-free {effort_mins}-minute exploration sprint. "
+            "Testing a hunch hands-on quickly reveals whether it deserves a full prototype in Idea Forge or a quick note in your Memory Vault."
+        ),
+    }
+
+    narrative_parts = []
+    if clean_desc:
+        narrative_parts.append(clean_desc if clean_desc.endswith((".", "!", "?")) else f"{clean_desc}.")
+    narrative_parts.append(track_narratives[safe_track])
+    if target_project or deliverable:
+        tailor_bits = [
+            f"Target workspace: {target_project}" if target_project else "",
+            f"Concrete deliverable: {deliverable}" if deliverable else "",
+        ]
+        narrative_parts.append(" ".join(b for b in tailor_bits if b) + ".")
+
+    scope_target = target_project or "your target project folder or scratch repo"
+    output_target = deliverable or "a working mini-artifact, clean diff, or saved note"
+
+    step_templates: dict[str, list[QuestStepSchema]] = {
+        "data_etl": [
+            QuestStepSchema(
+                title=f"Define synthetic inputs & edge cases for '{_trim_words(clean_title, 42)}'",
+                detail=f"In {scope_target}, prepare a small non-PHI sample including at least 2 realistic bad rows (duplicate ID, missing code, or invalid range).",
+                tip="Always keep synthetic test fixtures strictly non-PHI so you can safely publish them on GitHub.",
+            ),
+            QuestStepSchema(
+                title=f"Implement the core rule ({focus_angle or 'validation & quarantine'})",
+                detail=f"Write clean, modular transform/validation code that isolates bad rows with human-readable reasons instead of failing silently.",
+            ),
+            QuestStepSchema(
+                title="Run twice to prove idempotency",
+                detail="Execute your script or query twice on the same batch and confirm row counts remain exact with zero duplicates.",
+                tip="Add a 10-line pytest assertion locking in your double-run check so future edits can't regress it.",
+            ),
+            QuestStepSchema(
+                title=f"Deliver {output_target} & log takeaway",
+                detail="Save a brief 1–2 line summary in Memory Vault or Pipeline Deck noting what anomalies or controls you verified, then complete this orb.",
+            ),
+        ],
+        "app_dev": [
+            QuestStepSchema(
+                title=f"Sketch the single-screen flow for '{_trim_words(clean_title, 42)}'",
+                detail=f"In {scope_target}, outline the exact inputs, core interactive output, and empty/error states before writing code.",
+            ),
+            QuestStepSchema(
+                title=f"Build the core vertical slice ({focus_angle or 'interactive UI + clean state'})",
+                detail=f"Implement {output_target} with clean responsive spacing, accessible labels, and zero hardcoded secrets.",
+                tip="Start with a pure helper function for calculations or data shaping before wiring UI state.",
+            ),
+            QuestStepSchema(
+                title="Smoke-test on narrow & desktop widths",
+                detail="Run a production build (`npm run build` or `pytest`), click through happy paths + edge cases, and confirm zero console errors.",
+            ),
+            QuestStepSchema(
+                title="Log demo proof & claim XP",
+                detail="Drop a link or short progress note into Idea Forge or Memory Vault so this win compounds into your portfolio.",
+            ),
+        ],
+        "ai_auto": [
+            QuestStepSchema(
+                title=f"Define clean non-PHI inputs for '{_trim_words(clean_title, 40)}'",
+                detail=f"In {scope_target}, structure the exact context fields (counts, tags, or snippets) your prompt or workflow will consume.",
+            ),
+            QuestStepSchema(
+                title=f"Draft a strict structured output ({focus_angle or 'JSON or crisp Markdown brief'})",
+                detail="Specify exact output keys or bullet limits so responses stay predictable, scannable, and easy to render downstream.",
+                tip="Use the Brainstorm Hyperwidget below to test-drive your prompt directly in Gemini in one click.",
+            ),
+            QuestStepSchema(
+                title="Add a deterministic fallback path",
+                detail="Ensure the workflow still returns a useful default or clean error banner when API keys are unset or quotas pause.",
+            ),
+            QuestStepSchema(
+                title=f"Save {output_target} to Memory Vault",
+                detail="Pin your working prompt template or automation link in Memory Vault and mark this orb complete.",
+            ),
+        ],
+        "portfolio": [
+            QuestStepSchema(
+                title=f"Pull 2–3 concrete facts for '{_trim_words(clean_title, 42)}'",
+                detail=f"Review {scope_target} and write down verifiable numbers: rows validated, test suites passing, endpoints built, or manual steps eliminated.",
+            ),
+            QuestStepSchema(
+                title=f"Draft {output_target} ({focus_angle or 'clarity + trade-offs'})",
+                detail="Lead with what the system does, why you chose each storage/framework piece, and how it handles bad inputs cleanly.",
+                tip="Aim for 30-second scannability—short headings, crisp diagrams, and bold metrics beat walls of prose.",
+            ),
+            QuestStepSchema(
+                title="Do a quick hiring-manager skim check",
+                detail="Read your draft as if you only had 30 seconds on a phone screen: cut fluff and verify zero internal/PHI data appears.",
+            ),
+            QuestStepSchema(
+                title="Publish or pin your finished artifact",
+                detail="Commit the update or save your final wording to Memory Vault, then complete this orb to log it on your Timeline.",
+            ),
+        ],
+        "wildcard": [
+            QuestStepSchema(
+                title=f"Start a focused {effort_mins}-minute sprint on '{_trim_words(clean_title, 36)}'",
+                detail=f"Keep scope light and playful inside {scope_target}—focus on learning fast rather than perfecting everything.",
+            ),
+            QuestStepSchema(
+                title=f"Explore hands-on ({focus_angle or 'prototype, sketch, or brainstorm'})",
+                detail=f"Work toward {output_target}, using the Brainstorm Hyperwidget if you want a quick sounding board in Gemini or NotebookLM.",
+            ),
+            QuestStepSchema(
+                title="Capture 1 surprising insight",
+                detail="Jot down what clicked (or what didn't!) as a sub-note into your Memory Vault so future quests build on it.",
+            ),
+            QuestStepSchema(
+                title="Decide next step & complete orb",
+                detail="Promote promising discoveries to Idea Forge, or celebrate the experiment and bank your XP.",
+            ),
+        ],
+    }
+
+    tagline_map = {
+        "data_etl": f"{effort_mins}m Data & ETL reliability sprint",
+        "app_dev": f"{effort_mins}m interactive app & widget vertical slice",
+        "ai_auto": f"{effort_mins}m structured AI workflow build",
+        "portfolio": f"{effort_mins}m high-signal portfolio upgrade",
+        "wildcard": f"{effort_mins}m curiosity-driven exploration sprint",
+    }
+
+    guide = QuestGuideSchema(
+        tagline=tagline_map[safe_track],
+        narrative=" ".join(narrative_parts),
+        diagram_kind=diagram_kind,
+        diagram_caption=_diagram_caption_for(diagram_kind, clean_title),
+        steps=step_templates[safe_track],
+        definition_of_done=(
+            f"Delivered {output_target} for '{clean_title}'"
+            + (f" in {target_project}" if target_project else "")
+            + " and verified it cleanly."
+        ),
+    )
+    return guide.model_dump_json()
+
+
+def clarify_orb_idea(
+    idea: str,
+    explicit_track: str | None,
+    from_memories: bool,
+    memories: list[Memory],
+) -> OrbClarifyResponse:
+    """Ask 2-3 quick clarifying questions when a new/spawned quest idea needs direction."""
+    cleaned_idea = _clean_text(idea)
+
+    # When spawning from memories with no typed idea, pull top memory proposal as starting seed
+    if from_memories and not cleaned_idea:
+        _, _, proposals = synthesize_memories(memories)
+        seed = proposals[0]
+        cleaned_idea = seed.title
+        suggested_track: TrackType = (
+            explicit_track  # type: ignore[assignment]
+            if explicit_track in VALID_TRACKS
+            else seed.track
+        )
+    else:
+        suggested_track = (
+            explicit_track  # type: ignore[assignment]
+            if explicit_track in VALID_TRACKS
+            else classify_track_deterministic(cleaned_idea or "new skill growth quest")
+        )
+
+    draft_title = _trim_words(cleaned_idea or "Next micro-quest", 62)
+
+    if is_ai_enabled():
+        mem_hint = "\n".join(f"- {m.content[:140]}" for m in memories[:3]) if memories else "(none)"
+        prompt = (
+            "You are DriftOS, a friendly skill-growth assistant preparing to generate a floating quest orb "
+            "with step-by-step instructions. Ask 3 crisp clarifying questions so the generated orb and guide "
+            "fit what the user actually wants. Return strict JSON:\n"
+            '{"draft_title": "clean action title <= 60 chars", '
+            '"suggested_track": "data_etl|app_dev|ai_auto|portfolio|wildcard", '
+            '"assistant_note": "1 friendly sentence explaining how these quick choices tailor the guide", '
+            '"questions": ['
+            '{"id": "project", "prompt": "short question", "options": ["opt1", "opt2", "opt3"]}, '
+            '{"id": "deliverable", "prompt": "short question", "options": ["opt1", "opt2", "opt3"]}, '
+            '{"id": "depth", "prompt": "short question", "options": ["15m quick win", "30m focused build", "60m deep dive"]}'
+            "]}\n\n"
+            f"User seed idea: {cleaned_idea or '(suggest from recent memories)'}\n"
+            f"Preferred track: {explicit_track or 'auto'}\n"
+            f"Recent memories:\n{mem_hint}"
+        )
+        parsed = _call_gemini_json(prompt)
+        if isinstance(parsed, dict) and isinstance(parsed.get("questions"), list) and parsed["questions"]:
+            questions: list[ClarifyingQuestion] = []
+            for idx, q in enumerate(parsed["questions"][:3]):
+                if isinstance(q, dict) and q.get("prompt"):
+                    opts = [str(o).strip() for o in (q.get("options") or []) if str(o).strip()][:4]
+                    if len(opts) >= 2:
+                        questions.append(
+                            ClarifyingQuestion(
+                                id=str(q.get("id") or f"q{idx + 1}")[:24],
+                                prompt=str(q["prompt"]).strip()[:140],
+                                options=opts,
+                                allow_custom=True,
+                            )
+                        )
+            if questions:
+                raw_trk = str(parsed.get("suggested_track") or suggested_track)
+                final_trk: TrackType = raw_trk if raw_trk in VALID_TRACKS else suggested_track  # type: ignore[assignment]
+                return OrbClarifyResponse(
+                    needs_guidance=True,
+                    draft_title=str(parsed.get("draft_title") or draft_title).strip()[:70],
+                    suggested_track=final_trk,
+                    assistant_note=str(
+                        parsed.get("assistant_note")
+                        or "Pick a quick direction below (or skip) so I can tailor your step-by-step quest guide."
+                    ).strip()[:200],
+                    engine="gemini",
+                    questions=questions,
+                )
+
+    # Smart track-tailored deterministic clarifying questions
+    track_questions: dict[TrackType, list[ClarifyingQuestion]] = {
+        "data_etl": [
+            ClarifyingQuestion(
+                id="project",
+                prompt="Which project or dataset should this connect to?",
+                options=["DentalDB (MySQL/Mongo)", "DriftOS Weekly ETL", "New dbt / SQL sandbox"],
+            ),
+            ClarifyingQuestion(
+                id="deliverable",
+                prompt="What concrete output should this quest leave behind?",
+                options=[
+                    "Validation + quarantine check",
+                    "Idempotent loader + pytest",
+                    "SQL staging model & diagram",
+                ],
+            ),
+            ClarifyingQuestion(
+                id="depth",
+                prompt="How much energy do you want to spend on this orb?",
+                options=["15m quick win (+85 XP)", "30m focused build (+120 XP)", "60m deep dive (+150 XP)"],
+            ),
+        ],
+        "app_dev": [
+            ClarifyingQuestion(
+                id="project",
+                prompt="Where should you build this slice?",
+                options=["Standalone micro-widget", "DriftOS feature upgrade", "FastAPI CSR / portfolio app"],
+            ),
+            ClarifyingQuestion(
+                id="deliverable",
+                prompt="What proves this orb is finished?",
+                options=[
+                    "Clickable 1-screen UI prototype",
+                    "Working API route + unit test",
+                    "Clean UI polish & mobile check",
+                ],
+            ),
+            ClarifyingQuestion(
+                id="depth",
+                prompt="How deep do you want to go this session?",
+                options=["15m quick win (+85 XP)", "30m focused build (+115 XP)", "60m deep dive (+150 XP)"],
+            ),
+        ],
+        "ai_auto": [
+            ClarifyingQuestion(
+                id="project",
+                prompt="What triggers or feeds this AI workflow?",
+                options=["ETL anomaly / log output", "Memory Vault notes", "Manual prompt / micro-tool"],
+            ),
+            ClarifyingQuestion(
+                id="deliverable",
+                prompt="What output format will be most useful?",
+                options=[
+                    "Structured JSON schema + fallback",
+                    "3-bullet Markdown summary",
+                    "Reusable Gemini Gem / NotebookLM pack",
+                ],
+            ),
+            ClarifyingQuestion(
+                id="depth",
+                prompt="Pick your session pace:",
+                options=["15m quick win (+85 XP)", "30m focused build (+115 XP)", "60m deep dive (+150 XP)"],
+            ),
+        ],
+        "portfolio": [
+            ClarifyingQuestion(
+                id="project",
+                prompt="Which portfolio piece are you upgrading?",
+                options=["DentalDB README", "DriftOS / Weekly ETL repo", "Resume & internal mobility pitch"],
+            ),
+            ClarifyingQuestion(
+                id="deliverable",
+                prompt="What high-signal upgrade do you want to ship?",
+                options=[
+                    "Mermaid architecture diagram",
+                    "Trade-offs & failure-handling section",
+                    "3 metric-backed resume bullets",
+                ],
+            ),
+            ClarifyingQuestion(
+                id="depth",
+                prompt="Pick your session pace:",
+                options=["15m quick win (+80 XP)", "30m focused build (+110 XP)", "60m deep dive (+145 XP)"],
+            ),
+        ],
+        "wildcard": [
+            ClarifyingQuestion(
+                id="project",
+                prompt="What angle excites you most about this spark?",
+                options=["Data / analytics experiment", "Mini web widget / micro-SaaS", "AI automation shortcut"],
+            ),
+            ClarifyingQuestion(
+                id="deliverable",
+                prompt="What's a satisfying finish line for today?",
+                options=[
+                    "Quick research note in Memory Vault",
+                    "Tiny working sketch / prototype",
+                    "Concrete 3-step roadmap in Idea Forge",
+                ],
+            ),
+            ClarifyingQuestion(
+                id="depth",
+                prompt="Pick your session pace:",
+                options=["15m quick win (+75 XP)", "30m focused build (+110 XP)", "60m deep dive (+140 XP)"],
+            ),
+        ],
+    }
+
+    note = (
+        f"Before I spawn \"{draft_title}\", answer 1–3 quick questions (or hit Skip) "
+        "so your step-by-step quest guide is tailored to your exact goal."
+    )
+    return OrbClarifyResponse(
+        needs_guidance=True,
+        draft_title=draft_title,
+        suggested_track=suggested_track,
+        assistant_note=note,
+        engine="deterministic",
+        questions=track_questions[suggested_track],
+    )
+
+
+def build_guided_orb_spec(
+    idea: str,
+    explicit_track: str | None,
+    from_memories: bool,
+    memories: list[Memory],
+    answers: dict[str, str],
+    effort_override: int | None = None,
+    xp_override: int | None = None,
+) -> tuple[str, str, TrackType, int, int, str, str]:
+    """Build (title, description, track, effort_mins, xp_reward, source, guide_json) from guided inputs."""
+    cleaned_idea = _clean_text(idea)
+    source = "ai_generated" if from_memories else "manual"
+
+    if from_memories and not cleaned_idea:
+        _, _, proposals = synthesize_memories(memories)
+        seed = proposals[0]
+        cleaned_idea = seed.title
+        base_desc = seed.description
+        track: TrackType = (
+            explicit_track  # type: ignore[assignment]
+            if explicit_track in VALID_TRACKS
+            else seed.track
+        )
+    else:
+        base_desc = ""
+        track = (
+            explicit_track  # type: ignore[assignment]
+            if explicit_track in VALID_TRACKS
+            else classify_track_deterministic(
+                f"{cleaned_idea} {' '.join(answers.values())}"
+            )
+        )
+
+    # Parse effort & XP from depth answer when user didn't pass explicit overrides
+    depth_ans = answers.get("depth", "")
+    inferred_effort = 15
+    inferred_xp = 85
+    if "60m" in depth_ans or "deep" in depth_ans.lower():
+        inferred_effort, inferred_xp = 60, 150
+    elif "30m" in depth_ans or "focused" in depth_ans.lower():
+        inferred_effort, inferred_xp = 30, 115
+    elif "5m" in depth_ans:
+        inferred_effort, inferred_xp = 5, 50
+
+    effort_mins = effort_override if effort_override is not None else inferred_effort
+    xp_reward = xp_override if xp_override is not None else inferred_xp
+
+    project_ans = _clean_text(answers.get("project", ""))
+    deliverable_ans = _clean_text(answers.get("deliverable", ""))
+
+    # Craft crisp title + card summary description weaving in answers
+    title = _trim_words(cleaned_idea or deliverable_ans or "Focused skill-growth quest", 64)
+    desc_parts = []
+    if base_desc:
+        desc_parts.append(base_desc)
+    elif cleaned_idea and len(cleaned_idea) > 64:
+        desc_parts.append(cleaned_idea)
+    if deliverable_ans:
+        desc_parts.append(f"Goal: {deliverable_ans}.")
+    if project_ans:
+        desc_parts.append(f"Context: {project_ans}.")
+    if not desc_parts:
+        desc_parts.append(
+            f"Focused {effort_mins}-minute quest with step-by-step instructions and visual guide."
+        )
+    description = " ".join(desc_parts)[:520]
+
+    guide_json = generate_quest_guide_json(
+        title=title,
+        description=description,
+        track=track,
+        effort_mins=effort_mins,
+        source=source,
+        answers=answers,
+    )
+    return title, description, track, effort_mins, xp_reward, source, guide_json
+

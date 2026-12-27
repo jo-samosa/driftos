@@ -232,3 +232,90 @@ def test_ideas_crud_shipped_xp_and_spawn_orb(client: TestClient):
     assert shipped.status_code == 200
     assert shipped.json()["xp_awarded"] == 100
     assert shipped.json()["profile"]["total_xp"] == 100
+
+
+def test_guided_orb_clarify_generate_with_persisted_guide(client: TestClient):
+    import json
+
+    clarify = client.post(
+        "/api/orbs/clarify",
+        json={"idea": "Build SQL quarantine monitor", "track": "data_etl"},
+    )
+    assert clarify.status_code == 200
+    clarify_data = clarify.json()
+    assert clarify_data["needs_guidance"] is True
+    assert len(clarify_data["questions"]) >= 2
+
+    generated = client.post(
+        "/api/orbs/generate",
+        json={
+            "idea": "Build SQL quarantine monitor",
+            "track": "data_etl",
+            "answers": {
+                "project": "DentalDB (MySQL/Mongo)",
+                "deliverable": "Idempotent loader + pytest",
+                "depth": "30m focused build (+120 XP)",
+            },
+        },
+    )
+    assert generated.status_code == 201
+    orb = generated.json()
+    assert orb["effort_mins"] == 30
+    assert orb["guide_json"]
+    guide = json.loads(orb["guide_json"])
+    assert "DentalDB" in guide["narrative"]
+    assert len(guide["steps"]) >= 4
+    assert guide["diagram_kind"]
+    assert guide["definition_of_done"]
+
+
+def test_timeline_aggregates_all_completed_events(client: TestClient):
+    # Complete an orb
+    orb = client.post(
+        "/api/orbs",
+        json={"title": "Verify SQL schema tests", "track": "data_etl", "xp_reward": 90},
+    ).json()
+    assert orb["guide_json"] is not None
+    client.post(f"/api/orbs/{orb['id']}/complete")
+
+    # Review an ingested pipeline run
+    ingested = client.post(
+        "/api/pipelines/ingest",
+        json={
+            "run_key": "timeline-test-001",
+            "pipeline_name": "weekly-claims",
+            "run_status": "SUCCESS",
+            "rows_extracted": 40,
+            "rows_loaded": 40,
+            "rows_quarantined": 0,
+            "anomalies": [],
+        },
+        headers={"X-API-Key": "test-secret-key"},
+    ).json()
+    client.post(
+        f"/api/pipelines/{ingested['run']['id']}/review",
+        json={"review_notes": "Clean baseline."},
+    )
+
+    # Ship an idea
+    idea = client.post(
+        "/api/ideas",
+        json={
+            "title": "Deductible Estimator",
+            "category": "widget_idea",
+            "track": "app_dev",
+            "stage": "shipped",
+            "notes": "Shipped v1 widget.",
+        },
+    ).json()
+    assert idea["stage"] == "shipped"
+
+    timeline = client.get("/api/timeline")
+    assert timeline.status_code == 200
+    body = timeline.json()
+    assert body["orbs_completed"] >= 1
+    assert body["pipelines_reviewed"] == 1
+    assert body["ideas_shipped"] == 1
+    assert body["total_completed"] == len(body["events"])
+    assert len(body["xp_series"]) == body["total_completed"]
+    assert body["xp_series"][-1]["cumulative_xp"] == body["total_xp_logged"]

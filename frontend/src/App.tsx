@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { CheckCircle2, AlertCircle } from "lucide-react";
+import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { api } from "./api/client";
 import { HudBar } from "./components/HudBar";
 import { Hyperwidget } from "./components/Hyperwidget";
@@ -10,6 +10,7 @@ import { DriftCanvas } from "./pages/DriftCanvas";
 import { IdeaForge } from "./pages/IdeaForge";
 import { MemoryVault } from "./pages/MemoryVault";
 import { PipelineDeck } from "./pages/PipelineDeck";
+import { Timeline } from "./pages/Timeline";
 import type {
   IdeaCategory,
   IdeaNode,
@@ -20,6 +21,7 @@ import type {
   PipelineDeckResponse,
   Profile,
   ProposedQuest,
+  TimelineResponse,
   TrackType,
 } from "./types/driftos";
 
@@ -28,6 +30,7 @@ const PAGE_TITLES: Record<LayerId, string> = {
   vault: "Memory Vault | DriftOS",
   pipelines: "Pipeline Deck | DriftOS",
   forge: "Idea Forge & Skill Tree | DriftOS",
+  timeline: "Completed Timeline | DriftOS",
 };
 
 interface ToastState {
@@ -43,6 +46,7 @@ export default function App() {
   const [memories, setMemories] = useState<Memory[]>([]);
   const [pipelineDeck, setPipelineDeck] = useState<PipelineDeckResponse | null>(null);
   const [ideas, setIdeas] = useState<IdeaNode[]>([]);
+  const [timeline, setTimeline] = useState<TimelineResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -66,20 +70,31 @@ export default function App() {
     }, 3600);
   }, []);
 
+  const refreshTimeline = useCallback(async () => {
+    try {
+      const freshTimeline = await api.getTimeline();
+      setTimeline(freshTimeline);
+    } catch {
+      // non-fatal background timeline sync
+    }
+  }, []);
+
   const refreshAll = useCallback(async () => {
     try {
-      const [p, o, m, d, i] = await Promise.all([
+      const [p, o, m, d, i, t] = await Promise.all([
         api.getProfile(),
         api.listOrbs(),
         api.listMemories(),
         api.listPipelines(),
         api.listIdeas(),
+        api.getTimeline(),
       ]);
       setProfile(p);
       setOrbs(o);
       setMemories(m);
       setPipelineDeck(d);
       setIdeas(i);
+      setTimeline(t);
       setLoadError(null);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : "Could not reach DriftOS API.");
@@ -118,6 +133,7 @@ export default function App() {
     [notify],
   );
 
+  // --- Orb Handlers ---
   const handleCompleteOrb = async (orb: Orb) => {
     await runWithToastError(async () => {
       const res = await api.completeOrb(orb.id);
@@ -126,10 +142,11 @@ export default function App() {
       if (hyperwidgetOrb?.id === orb.id) {
         setHyperwidgetOrb(null);
       }
+      void refreshTimeline();
       notify(
         res.leveled_up
           ? `Level Up! Reached Level ${res.profile.level} (+${res.xp_awarded} XP)`
-          : `Completed "${orb.title}" (+${res.xp_awarded} XP)`,
+          : `Completed "${orb.title}" (+${res.xp_awarded} XP) — logged on Timeline!`,
       );
     }, "Could not complete orb.");
   };
@@ -162,20 +179,17 @@ export default function App() {
     await runWithToastError(async () => {
       await api.shuffleOrbs(restoreSnoozed);
       const refreshed = await api.listOrbs();
-      // Visibly shuffle display order for floating orbs in the scrollable constellation
       const shuffled = [...refreshed].sort(() => Math.random() - 0.5);
       setOrbs(shuffled);
       notify(restoreSnoozed ? "Snoozed orbs restored & orbit shuffled!" : "Orbit shuffled!");
     }, "Could not shuffle orbs.");
   };
 
-  const handleSpawnFromMemories = async () => {
-    await runWithToastError(async () => {
-      const created = await api.spawnOrbFromMemories();
-      setOrbs((prev) => [created, ...prev]);
-      setSelectedOrb(created);
-      notify(`Spawned "${created.title}" from your Memory Vault!`);
-    }, "Could not spawn orb from memories.");
+  const handleGuidedOrbCreated = (created: Orb, message: string) => {
+    setOrbs((prev) => [created, ...prev]);
+    setActiveLayer("canvas");
+    setSelectedOrb(created);
+    notify(message);
   };
 
   const handleCreateOrb = async (payload: {
@@ -190,7 +204,7 @@ export default function App() {
       setOrbs((prev) => [created, ...prev]);
       setActiveLayer("canvas");
       setSelectedOrb(created);
-      notify(`Launched orb "${created.title}"!`);
+      notify(`Launched orb "${created.title}" with step-by-step guide!`);
     }, "Could not create orb.");
   };
 
@@ -243,7 +257,7 @@ export default function App() {
     await runWithToastError(async () => {
       const created = await api.convertMemoryToOrb(memory.id);
       setOrbs((prev) => [created, ...prev]);
-      notify(`Turned note into floating orb "${created.title}"!`);
+      notify(`Turned note into floating orb "${created.title}" with guide!`);
     }, "Could not convert memory into orb.");
   };
 
@@ -261,21 +275,23 @@ export default function App() {
         source: "ai_generated",
       });
       setOrbs((prev) => [created, ...prev]);
-      notify(`Spawned "${created.title}" onto Drift Canvas!`);
+      notify(`Spawned "${created.title}" onto Drift Canvas with guide!`);
     }, "Could not spawn quest orb.");
   };
 
   // --- Pipeline Handlers ---
   const handleRefreshPipelines = async () => {
     await runWithToastError(async () => {
-      const [deck, freshOrbs, freshProfile] = await Promise.all([
+      const [deck, freshOrbs, freshProfile, freshTimeline] = await Promise.all([
         api.listPipelines(),
         api.listOrbs(),
         api.getProfile(),
+        api.getTimeline(),
       ]);
       setPipelineDeck(deck);
       setOrbs(freshOrbs);
       setProfile(freshProfile);
+      setTimeline(freshTimeline);
       notify("Pipeline Deck synced.");
     }, "Could not refresh pipelines.");
   };
@@ -283,13 +299,18 @@ export default function App() {
   const handleReviewPipeline = async (runId: number, notes: string) => {
     await runWithToastError(async () => {
       const res = await api.reviewPipeline(runId, notes);
-      const [deck, freshOrbs] = await Promise.all([api.listPipelines(), api.listOrbs()]);
+      const [deck, freshOrbs, freshTimeline] = await Promise.all([
+        api.listPipelines(),
+        api.listOrbs(),
+        api.getTimeline(),
+      ]);
       setPipelineDeck(deck);
       setOrbs(freshOrbs);
       setProfile(res.profile);
+      setTimeline(freshTimeline);
       notify(
         res.xp_awarded > 0
-          ? `Pipeline reviewed! Earned +${res.xp_awarded} XP & closed review orb.`
+          ? `Pipeline reviewed! Earned +${res.xp_awarded} XP — logged on Timeline!`
           : "Updated pipeline review reflection notes.",
       );
     }, "Could not submit pipeline review.");
@@ -307,6 +328,9 @@ export default function App() {
     await runWithToastError(async () => {
       const created = await api.createIdea(payload);
       setIdeas((prev) => [created, ...prev]);
+      if (created.stage === "shipped") {
+        void refreshTimeline();
+      }
       notify(`Added "${created.title}" to Idea Forge.`);
     }, "Could not add idea.");
   };
@@ -325,9 +349,10 @@ export default function App() {
       const res = await api.updateIdea(id, payload);
       setIdeas((prev) => prev.map((item) => (item.id === id ? res.idea : item)));
       setProfile(res.profile);
+      void refreshTimeline();
       notify(
         res.xp_awarded > 0
-          ? `Shipped "${res.idea.title}"! (+${res.xp_awarded} XP)`
+          ? `Shipped "${res.idea.title}"! (+${res.xp_awarded} XP) — logged on Timeline!`
           : `Updated "${res.idea.title}".`,
       );
     }, "Could not update idea.");
@@ -337,7 +362,7 @@ export default function App() {
     await runWithToastError(async () => {
       const created = await api.spawnOrbFromIdea(idea.id);
       setOrbs((prev) => [created, ...prev]);
-      notify(`Spawned "${created.title}" onto Drift Canvas!`);
+      notify(`Spawned "${created.title}" onto Drift Canvas with guide!`);
     }, "Could not spawn orb from idea.");
   };
 
@@ -377,6 +402,7 @@ export default function App() {
         memoriesCount={memories.length}
         unreviewedRunsCount={pipelineDeck?.unreviewed_runs ?? 0}
         ideasCount={ideas.length}
+        completedCount={timeline?.total_completed ?? 0}
       />
 
       <main id="drift-main" tabIndex={-1} className="focus:outline-none">
@@ -421,12 +447,13 @@ export default function App() {
                 onSnoozeOrb={handleSnoozeOrb}
                 onDeleteOrb={handleDeleteOrb}
                 onShuffleOrbs={handleShuffleOrbs}
-                onSpawnFromMemories={handleSpawnFromMemories}
+                onGuidedOrbCreated={handleGuidedOrbCreated}
                 onBrainstormOrb={handleBrainstormOrb}
                 onSpawnSubNote={handleSpawnSubNote}
                 onCreateOrb={handleCreateOrb}
                 onOpenNewOrbModal={() => setNewOrbModalOpen(true)}
                 onCloseNewOrbModal={() => setNewOrbModalOpen(false)}
+                onNotifyError={(msg) => notify(msg, "error")}
               />
             )}
 
@@ -463,6 +490,13 @@ export default function App() {
                 onCreateIdea={handleCreateIdea}
                 onUpdateIdea={handleUpdateIdea}
                 onSpawnOrb={handleSpawnIdeaOrb}
+              />
+            )}
+
+            {activeLayer === "timeline" && (
+              <Timeline
+                timeline={timeline}
+                onBrainstormOrb={handleBrainstormOrb}
               />
             )}
           </>
