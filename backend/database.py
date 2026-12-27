@@ -7,8 +7,18 @@ cleanly to PostgreSQL (e.g., Neon) when `DATABASE_URL` is configured.
 from __future__ import annotations
 
 import os
+import sys
 from collections.abc import Generator
 from pathlib import Path
+
+try:
+    import sqlite3  # noqa: F401
+except ImportError:
+    import pysqlite3  # type: ignore[import-not-found]
+    import pysqlite3.dbapi2  # type: ignore[import-not-found]
+
+    sys.modules["sqlite3"] = pysqlite3
+    sys.modules["sqlite3.dbapi2"] = pysqlite3.dbapi2
 
 from dotenv import load_dotenv
 from sqlmodel import Session, SQLModel, create_engine
@@ -16,7 +26,9 @@ from sqlmodel import Session, SQLModel, create_engine
 ROOT_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT_DIR / ".env")
 
-DEFAULT_SQLITE_PATH = ROOT_DIR / "driftos.db"
+DEFAULT_SQLITE_PATH = (
+    Path("/tmp/driftos.db") if os.getenv("K_SERVICE") else ROOT_DIR / "driftos.db"
+)
 
 
 def normalize_database_url(raw_url: str | None) -> str:

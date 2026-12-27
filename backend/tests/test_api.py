@@ -15,6 +15,7 @@ from backend.main import app
 def client(monkeypatch):
     """Provide a FastAPI TestClient backed by an isolated in-memory SQLite DB."""
     monkeypatch.setenv("DRIFTOS_WEBHOOK_API_KEY", "test-secret-key")
+    monkeypatch.setenv("DRIFTOS_AUTO_SEED", "0")
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
 
     test_engine = create_engine(

@@ -15,6 +15,7 @@ from sqlmodel import Session
 from backend.database import get_database_dialect, get_session, init_db
 from backend.models import ProfileResponse, ProfileUpdate
 from backend.routers import ideas, memories, orbs, pipelines
+from backend.seed import seed_database
 from backend.services.ai_assistant import is_ai_enabled
 from backend.services.xp_engine import build_profile_response, get_or_create_profile
 
@@ -25,6 +26,8 @@ FRONTEND_DIST_DIR = ROOT_DIR / "frontend" / "dist"
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
+    if os.getenv("DRIFTOS_AUTO_SEED", "1") == "1":
+        seed_database()
     yield
 
 
