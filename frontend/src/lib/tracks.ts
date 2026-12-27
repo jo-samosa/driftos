@@ -20,6 +20,7 @@ export interface TrackMeta {
   borderClass: string;
   glowShadow: string;
   orbGradient: string;
+  orbImage: string;
   icon: LucideIcon;
 }
 
@@ -36,7 +37,8 @@ export const TRACK_META: Record<TrackType, TrackMeta> = {
     borderClass: "border-cyan-400/45",
     glowShadow: "0 0 28px rgba(34, 211, 238, 0.24), inset 0 1px 0 rgba(34, 211, 238, 0.28)",
     orbGradient:
-      "radial-gradient(circle at 28% 22%, rgba(34, 211, 238, 0.24), rgba(15, 22, 36, 0.92) 72%)",
+      "radial-gradient(circle at 50% 18%, rgba(34, 211, 238, 0.22), rgba(13, 19, 32, 0.94) 72%)",
+    orbImage: "/orbs/data-etl.webp",
     icon: Database,
   },
   app_dev: {
@@ -51,7 +53,8 @@ export const TRACK_META: Record<TrackType, TrackMeta> = {
     borderClass: "border-violet-400/45",
     glowShadow: "0 0 28px rgba(167, 139, 250, 0.24), inset 0 1px 0 rgba(167, 139, 250, 0.28)",
     orbGradient:
-      "radial-gradient(circle at 28% 22%, rgba(167, 139, 250, 0.24), rgba(16, 20, 36, 0.92) 72%)",
+      "radial-gradient(circle at 50% 18%, rgba(167, 139, 250, 0.22), rgba(15, 18, 34, 0.94) 72%)",
+    orbImage: "/orbs/app-dev.webp",
     icon: Blocks,
   },
   ai_auto: {
@@ -66,7 +69,8 @@ export const TRACK_META: Record<TrackType, TrackMeta> = {
     borderClass: "border-pink-400/45",
     glowShadow: "0 0 28px rgba(244, 114, 182, 0.24), inset 0 1px 0 rgba(244, 114, 182, 0.28)",
     orbGradient:
-      "radial-gradient(circle at 28% 22%, rgba(244, 114, 182, 0.22), rgba(20, 18, 34, 0.92) 72%)",
+      "radial-gradient(circle at 50% 18%, rgba(244, 114, 182, 0.2), rgba(19, 16, 32, 0.94) 72%)",
+    orbImage: "/orbs/ai-auto.webp",
     icon: Sparkles,
   },
   portfolio: {
@@ -81,7 +85,8 @@ export const TRACK_META: Record<TrackType, TrackMeta> = {
     borderClass: "border-emerald-400/45",
     glowShadow: "0 0 28px rgba(52, 211, 153, 0.24), inset 0 1px 0 rgba(52, 211, 153, 0.28)",
     orbGradient:
-      "radial-gradient(circle at 28% 22%, rgba(52, 211, 153, 0.22), rgba(14, 24, 30, 0.92) 72%)",
+      "radial-gradient(circle at 50% 18%, rgba(52, 211, 153, 0.2), rgba(12, 22, 28, 0.94) 72%)",
+    orbImage: "/orbs/portfolio.webp",
     icon: Compass,
   },
   wildcard: {
@@ -96,7 +101,8 @@ export const TRACK_META: Record<TrackType, TrackMeta> = {
     borderClass: "border-amber-400/45",
     glowShadow: "0 0 28px rgba(251, 191, 36, 0.24), inset 0 1px 0 rgba(251, 191, 36, 0.28)",
     orbGradient:
-      "radial-gradient(circle at 28% 22%, rgba(251, 191, 36, 0.22), rgba(24, 21, 18, 0.92) 72%)",
+      "radial-gradient(circle at 50% 18%, rgba(251, 191, 36, 0.2), rgba(22, 19, 16, 0.94) 72%)",
+    orbImage: "/orbs/wildcard.webp",
     icon: Flame,
   },
 };

@@ -172,7 +172,7 @@ export function DriftCanvas({
             Drift Canvas
           </h1>
           <p className="mt-0.5 text-sm text-slate-300">
-            Browse your floating micro-quests — click any orb to complete, brainstorm, log a note, or dismiss it with ×.
+            Browse your floating quest orbs — tap any orb to complete, brainstorm, log a note, or delete it.
           </p>
         </div>
 
@@ -361,17 +361,6 @@ export function DriftCanvas({
                   isSelected={selectedOrb?.id === orb.id}
                   isMotionPaused={isMotionPaused}
                   onSelect={onSelectOrb}
-                  onDelete={async (target) => {
-                    setBusyAction("delete");
-                    try {
-                      await onDeleteOrb(target);
-                      if (selectedOrb?.id === target.id) {
-                        onSelectOrb(null);
-                      }
-                    } finally {
-                      setBusyAction(null);
-                    }
-                  }}
                 />
               ))}
             </AnimatePresence>
@@ -406,12 +395,33 @@ export function DriftCanvas({
           >
             <div>
               <div className="flex items-start justify-between gap-3">
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${selectedTrack.borderClass} ${selectedTrack.badgeBgClass} ${selectedTrack.textClass}`}
-                >
-                  <SelectedIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{selectedTrack.label}</span>
-                </span>
+                <div className="flex items-center gap-3">
+                  <div className="relative flex h-12 w-12 shrink-0 items-center justify-center">
+                    <span
+                      aria-hidden="true"
+                      style={{ backgroundColor: `${selectedTrack.hex}33` }}
+                      className="pointer-events-none absolute inset-1 rounded-full blur-md"
+                    />
+                    <img
+                      src={selectedTrack.orbImage}
+                      alt=""
+                      aria-hidden="true"
+                      style={{
+                        maskImage: "radial-gradient(circle, black 64%, transparent 96%)",
+                        WebkitMaskImage: "radial-gradient(circle, black 64%, transparent 96%)",
+                      }}
+                      className="pointer-events-none relative h-12 w-12 scale-115 object-contain mix-blend-screen"
+                    />
+                  </div>
+
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${selectedTrack.borderClass} ${selectedTrack.badgeBgClass} ${selectedTrack.textClass}`}
+                  >
+                    <SelectedIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{selectedTrack.label}</span>
+                  </span>
+                </div>
+
                 <button
                   type="button"
                   onClick={() => onSelectOrb(null)}

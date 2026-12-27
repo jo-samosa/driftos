@@ -1,5 +1,5 @@
 import { motion, useReducedMotion } from "framer-motion";
-import { Clock, Radio, Sparkles, X } from "lucide-react";
+import { Clock, Radio, Sparkles } from "lucide-react";
 import { getTrackMeta } from "../lib/tracks";
 import type { Orb } from "../types/driftos";
 
@@ -9,7 +9,6 @@ interface DriftOrbProps {
   isSelected: boolean;
   isMotionPaused: boolean;
   onSelect: (orb: Orb) => void;
-  onDelete: (orb: Orb) => void;
 }
 
 // Gentle vertical stagger offsets so the scrollable grid still feels like an organic constellation
@@ -28,7 +27,6 @@ export function DriftOrb({
   isSelected,
   isMotionPaused,
   onSelect,
-  onDelete,
 }: DriftOrbProps) {
   const prefersReducedMotion = useReducedMotion();
   const track = getTrackMeta(orb.track);
@@ -95,27 +93,51 @@ export function DriftOrb({
               ? `0 0 0 2px ${track.hex}, 0 0 34px ${track.hex}50`
               : track.glowShadow,
           }}
-          className={`relative flex h-full w-full cursor-pointer flex-col justify-between gap-3 rounded-3xl border px-4 py-4 text-left backdrop-blur-xl ${
+          className={`relative flex h-full w-full cursor-pointer flex-col justify-between gap-3 rounded-3xl border px-4 pt-3.5 pb-4 text-left backdrop-blur-xl ${
             isSelected ? "border-white/70" : track.borderClass
           }`}
         >
           <div>
-            {/* Top badge row */}
-            <div className="flex items-center justify-between gap-2 pr-4">
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full border border-white/10 px-2.5 py-0.5 text-[11px] font-semibold ${track.badgeBgClass} ${track.textClass}`}
-              >
-                <TrackIcon className="h-3 w-3" aria-hidden="true" />
-                <span>{track.shortLabel}</span>
-              </span>
+            {/* Top bar: Track pill | Glowing Celestial Orb Avatar | +XP badge */}
+            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+              <div className="flex justify-start">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border border-white/10 px-2.5 py-0.5 text-[11px] font-semibold ${track.badgeBgClass} ${track.textClass}`}
+                >
+                  <TrackIcon className="h-3 w-3" aria-hidden="true" />
+                  <span>{track.shortLabel}</span>
+                </span>
+              </div>
 
-              <span className="tabular-mono inline-flex items-center gap-1 rounded-full bg-slate-950/75 px-2 py-0.5 text-[11px] font-semibold text-slate-100">
-                +{orb.xp_reward} XP
-              </span>
+              <div className="relative flex h-14 w-14 items-center justify-center">
+                <span
+                  aria-hidden="true"
+                  style={{ backgroundColor: `${track.hex}33` }}
+                  className="pointer-events-none absolute inset-1.5 rounded-full blur-md transition-opacity duration-300 group-hover:opacity-100"
+                />
+                <img
+                  src={track.orbImage}
+                  alt=""
+                  aria-hidden="true"
+                  loading="eager"
+                  decoding="async"
+                  style={{
+                    maskImage: "radial-gradient(circle, black 64%, transparent 96%)",
+                    WebkitMaskImage: "radial-gradient(circle, black 64%, transparent 96%)",
+                  }}
+                  className="pointer-events-none relative h-14 w-14 scale-115 object-contain mix-blend-screen transition-transform duration-300 group-hover:scale-125"
+                />
+              </div>
+
+              <div className="flex justify-end">
+                <span className="tabular-mono inline-flex items-center gap-1 rounded-full bg-slate-950/75 px-2 py-0.5 text-[11px] font-semibold text-slate-100">
+                  +{orb.xp_reward} XP
+                </span>
+              </div>
             </div>
 
             {/* Orb Title */}
-            <p className="font-display mt-2.5 text-sm leading-snug font-semibold text-slate-50">
+            <p className="font-display mt-2 text-sm leading-snug font-semibold text-slate-50">
               {orb.title}
             </p>
           </div>
@@ -143,20 +165,6 @@ export function DriftOrb({
               </span>
             )}
           </div>
-        </button>
-
-        {/* Quick-delete bubble button (sibling to card button, accessible via hover/focus/touch) */}
-        <button
-          type="button"
-          aria-label={`Delete orb "${orb.title}"`}
-          title="Delete floating orb"
-          onClick={(e) => {
-            e.stopPropagation();
-            onDelete(orb);
-          }}
-          className="reveal-actions absolute -top-2 -right-2 z-20 inline-flex min-h-7 min-w-7 items-center justify-center rounded-full border border-slate-600/90 bg-[#0D121E] text-slate-300 shadow-lg hover:border-rose-400/75 hover:bg-rose-500/25 hover:text-rose-100"
-        >
-          <X className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
       </div>
     </motion.div>

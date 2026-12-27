@@ -19,7 +19,7 @@ flowchart LR
 
 ## Four Interactive Layers + Global Hyperwidget
 
-1. **Drift Canvas (Home):** Scrollable bioluminescent field of gently floating micro-quest orbs color-coded by skill track (`Data & ETL`, `App & Widget Dev`, `AI Automation`, `Portfolio Polish`, `Wildcard`). Click any orb to Complete (`+XP`), Snooze, Delete, Brainstorm in the Hyperwidget, or log a Sub-Note straight into the Memory Vault (or dismiss directly with `×`).
+1. **Drift Canvas (Home):** Scrollable bioluminescent field of gently floating quest orbs with custom celestial orb avatars color-coded by skill track (`Data & ETL`, `App & Widget Dev`, `AI Automation`, `Portfolio Polish`, `Wildcard`). Click any orb to open the Inspector Drawer to Complete (`+XP`), Snooze, Delete, Brainstorm in the Hyperwidget, or log a Sub-Note straight into the Memory Vault.
 2. **Memory Vault:** Zero-friction persistent thought log with instant search, auto-tagging, pinning, Markdown export for NotebookLM, quest synthesis (Gemini API or built-in pattern engine), and 1-click **Turn into Floating Orb**.
 3. **Pipeline Deck:** Monitors weekly/monthly scheduled ETL runs (`rows_extracted`, `rows_loaded`, `rows_quarantined`, exact anomalies). Every ingested webhook run automatically spawns a glowing `Review ETL Run (+150 XP)` orb on the Drift Canvas.
 4. **Idea Forge & Skill Tree:** Tracks production engineering milestones across 4 core practice tracks alongside a 3-column Micro-SaaS & Widget Forge (`Spark -> Prototyping -> Shipped`).
