@@ -1,6 +1,8 @@
 import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  AlertTriangle,
+  BookOpen,
   CheckCircle2,
   Clock,
   Moon,
@@ -16,6 +18,7 @@ import {
 } from "lucide-react";
 import { DriftOrb } from "../components/DriftOrb";
 import { ModalDialog } from "../components/ModalDialog";
+import { QuestGuideModal } from "../components/QuestGuideModal";
 import { getTrackMeta, TRACK_LIST } from "../lib/tracks";
 import type { Orb, TrackType } from "../types/driftos";
 
@@ -68,6 +71,8 @@ export function DriftCanvas({
   const [subNoteText, setSubNoteText] = useState("");
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [burstOrbId, setBurstOrbId] = useState<number | null>(null);
+  const [guideOrb, setGuideOrb] = useState<Orb | null>(null);
+  const [confirmDeleteOrb, setConfirmDeleteOrb] = useState<Orb | null>(null);
 
   // New Orb Modal form state
   const [newTitle, setNewTitle] = useState("");
@@ -92,9 +97,9 @@ export function DriftCanvas({
     });
   }, [orbs, filter]);
 
-  // Esc closes the inspector drawer cleanly
+  // Esc closes the inspector drawer cleanly when no modal dialog is open above it
   useEffect(() => {
-    if (!selectedOrb) return;
+    if (!selectedOrb || guideOrb || confirmDeleteOrb) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         onSelectOrb(null);
@@ -102,7 +107,7 @@ export function DriftCanvas({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selectedOrb, onSelectOrb]);
+  }, [selectedOrb, guideOrb, confirmDeleteOrb, onSelectOrb]);
 
   const handleComplete = async (orb: Orb) => {
     setBusyAction("complete");
@@ -396,23 +401,15 @@ export function DriftCanvas({
             <div>
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className="relative flex h-12 w-12 shrink-0 items-center justify-center">
-                    <span
-                      aria-hidden="true"
-                      style={{ backgroundColor: `${selectedTrack.hex}33` }}
-                      className="pointer-events-none absolute inset-1 rounded-full blur-md"
-                    />
-                    <img
-                      src={selectedTrack.orbImage}
-                      alt=""
-                      aria-hidden="true"
-                      style={{
-                        maskImage: "radial-gradient(circle, black 64%, transparent 96%)",
-                        WebkitMaskImage: "radial-gradient(circle, black 64%, transparent 96%)",
-                      }}
-                      className="pointer-events-none relative h-12 w-12 scale-115 object-contain mix-blend-screen"
-                    />
-                  </div>
+                  <img
+                    src={selectedTrack.orbImage}
+                    alt=""
+                    aria-hidden="true"
+                    style={{
+                      filter: `drop-shadow(0 0 10px ${selectedTrack.hex}55)`,
+                    }}
+                    className="pointer-events-none h-12 w-12 shrink-0 scale-110 object-contain"
+                  />
 
                   <span
                     className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${selectedTrack.borderClass} ${selectedTrack.badgeBgClass} ${selectedTrack.textClass}`}
@@ -453,8 +450,20 @@ export function DriftCanvas({
                 {selectedOrb.description || "A focused micro-quest ready whenever you have a spare pocket of energy."}
               </p>
 
+              {/* Read More — opens deep step-by-step quest guide */}
+              <div className="mt-2.5 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setGuideOrb(selectedOrb)}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-cyan-300 underline decoration-cyan-400/45 underline-offset-4 hover:bg-cyan-400/10 hover:text-cyan-200"
+                >
+                  <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Read more · Step-by-step guide →</span>
+                </button>
+              </div>
+
               {/* Primary Actions */}
-              <div className="mt-4 grid grid-cols-1 gap-2">
+              <div className="mt-3 grid grid-cols-1 gap-2">
                 <button
                   type="button"
                   disabled={busyAction !== null}
@@ -489,15 +498,7 @@ export function DriftCanvas({
                   <button
                     type="button"
                     disabled={busyAction !== null}
-                    onClick={async () => {
-                      setBusyAction("delete");
-                      try {
-                        await onDeleteOrb(selectedOrb);
-                        onSelectOrb(null);
-                      } finally {
-                        setBusyAction(null);
-                      }
-                    }}
+                    onClick={() => setConfirmDeleteOrb(selectedOrb)}
                     className="inline-flex min-h-10 items-center justify-center gap-1 rounded-xl border border-rose-400/40 bg-rose-500/14 px-2.5 py-2 text-xs font-semibold text-rose-200 hover:border-rose-400/70 hover:bg-rose-500/24 disabled:opacity-50"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -650,6 +651,76 @@ export function DriftCanvas({
             </button>
           </div>
         </form>
+      </ModalDialog>
+
+      {/* Deep Step-by-Step Quest Field Guide Modal */}
+      <QuestGuideModal
+        orb={guideOrb}
+        onClose={() => setGuideOrb(null)}
+        onComplete={handleComplete}
+        onBrainstorm={onBrainstormOrb}
+      />
+
+      {/* Accessible Confirmation Dialog Before Deleting an Orb (Cancel auto-focused) */}
+      <ModalDialog
+        open={Boolean(confirmDeleteOrb)}
+        onClose={() => setConfirmDeleteOrb(null)}
+        title="Delete this quest orb?"
+        size="sm"
+      >
+        {confirmDeleteOrb && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-3 rounded-2xl border border-rose-400/25 bg-rose-500/8 p-3.5">
+              <img
+                src={getTrackMeta(confirmDeleteOrb.track).orbImage}
+                alt=""
+                aria-hidden="true"
+                className="h-11 w-11 shrink-0 object-contain"
+              />
+              <div className="min-w-0">
+                <p className="font-display text-sm font-semibold text-white">
+                  {confirmDeleteOrb.title}
+                </p>
+                <p className="mt-0.5 flex items-center gap-1 text-xs text-rose-200">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>This permanently removes the floating orb.</span>
+                </p>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setConfirmDeleteOrb(null)}
+                className="min-h-10 rounded-xl border border-slate-600 bg-slate-800 px-4 py-2 text-sm font-medium text-slate-100 hover:border-slate-400 hover:text-white"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busyAction === "delete"}
+                onClick={async () => {
+                  const target = confirmDeleteOrb;
+                  setBusyAction("delete");
+                  try {
+                    await onDeleteOrb(target);
+                    setConfirmDeleteOrb(null);
+                    if (selectedOrb?.id === target.id) {
+                      onSelectOrb(null);
+                    }
+                  } finally {
+                    setBusyAction(null);
+                  }
+                }}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-rose-400/60 bg-rose-500/25 px-4 py-2 text-sm font-semibold text-rose-100 hover:bg-rose-500/35 disabled:opacity-50"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                <span>{busyAction === "delete" ? "Deleting..." : "Delete Orb"}</span>
+              </button>
+            </div>
+          </div>
+        )}
       </ModalDialog>
     </section>
   );

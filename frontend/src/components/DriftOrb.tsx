@@ -110,11 +110,6 @@ export function DriftOrb({
               </div>
 
               <div className="relative flex h-14 w-14 items-center justify-center">
-                <span
-                  aria-hidden="true"
-                  style={{ backgroundColor: `${track.hex}33` }}
-                  className="pointer-events-none absolute inset-1.5 rounded-full blur-md transition-opacity duration-300 group-hover:opacity-100"
-                />
                 <img
                   src={track.orbImage}
                   alt=""
@@ -122,10 +117,9 @@ export function DriftOrb({
                   loading="eager"
                   decoding="async"
                   style={{
-                    maskImage: "radial-gradient(circle, black 64%, transparent 96%)",
-                    WebkitMaskImage: "radial-gradient(circle, black 64%, transparent 96%)",
+                    filter: `drop-shadow(0 0 10px ${track.hex}55)`,
                   }}
-                  className="pointer-events-none relative h-14 w-14 scale-115 object-contain mix-blend-screen transition-transform duration-300 group-hover:scale-125"
+                  className="pointer-events-none h-14 w-14 scale-115 object-contain transition-transform duration-300 group-hover:scale-125"
                 />
               </div>
 
