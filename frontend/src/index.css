@@ -1,0 +1,200 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Space Grotesk", system-ui, -apple-system, sans-serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  color-scheme: dark;
+  --bg-obsidian: #090b10;
+  --surface-glass: rgba(14, 19, 31, 0.84);
+  --surface-elevated: rgba(11, 15, 25, 0.97);
+  --border-subtle: rgba(148, 163, 184, 0.22);
+  --border-strong: rgba(148, 163, 184, 0.36);
+  --focus-ring: #22d3ee;
+}
+
+html,
+body {
+  background-color: var(--bg-obsidian);
+  color: #f1f5f9;
+  font-family: var(--font-sans);
+  min-height: 100%;
+  overflow-x: hidden;
+}
+
+/* Deep Bioluminescent Observatory ambiance (soft radial nebula glow, no noisy grid) */
+.observatory-bg {
+  background-color: #090b10;
+  background-image:
+    radial-gradient(ellipse 68% 50% at 14% 12%, rgba(34, 211, 238, 0.085), transparent 62%),
+    radial-gradient(ellipse 56% 46% at 86% 18%, rgba(167, 139, 250, 0.08), transparent 60%),
+    radial-gradient(ellipse 52% 48% at 54% 88%, rgba(52, 211, 153, 0.06), transparent 65%),
+    radial-gradient(circle at 80% 82%, rgba(244, 114, 182, 0.055), transparent 50%);
+}
+
+.glass-panel {
+  background: var(--surface-glass);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--border-subtle);
+}
+
+.glass-panel-strong {
+  background: var(--surface-elevated);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid var(--border-strong);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Accessible high-contrast keyboard focus rings */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+/* Natural tactile button press feedback */
+button:not(:disabled) {
+  transition:
+    background-color 150ms ease-out,
+    border-color 150ms ease-out,
+    box-shadow 150ms ease-out,
+    transform 150ms ease-out,
+    color 150ms ease-out;
+}
+
+button:not(:disabled):active {
+  transform: scale(0.98);
+}
+
+/* Visually hidden utility keeping focusable skip links visible on focus */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* Native <dialog> top-layer modal styling + scroll containment (Modern Web Guidance) */
+dialog.drift-dialog {
+  margin: auto;
+  padding: 0;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  border-radius: 1.25rem;
+  background: rgba(13, 18, 30, 0.96);
+  color: #f1f5f9;
+  box-shadow:
+    0 24px 70px rgba(0, 0, 0, 0.72),
+    0 0 0 1px rgba(34, 211, 238, 0.12);
+  width: min(92vw, 34rem);
+  max-height: min(88vh, 46rem);
+  overflow-y: auto;
+}
+
+dialog.drift-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.drift-dialog::backdrop {
+  background: rgba(5, 7, 12, 0.76);
+  backdrop-filter: blur(8px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.drift-dialog[open] {
+    animation: dialog-pop 180ms ease-out both;
+  }
+
+  .etl-beacon-ring {
+    animation: beacon-pulse 2.6s ease-in-out infinite;
+  }
+}
+
+@keyframes dialog-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes beacon-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.06);
+  }
+}
+
+/* Card hover actions remain reachable via keyboard focus & touch screens */
+.reveal-actions {
+  opacity: 0.75;
+  transition: opacity 140ms ease-out;
+}
+
+.group:hover .reveal-actions,
+.group:focus-within .reveal-actions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .reveal-actions {
+    opacity: 1;
+  }
+}
+
+/* Horizontal swipeable pill rows */
+.pill-scroller {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+
+.pill-scroller::-webkit-scrollbar {
+  display: none;
+}
+
+.pill-scroller > * {
+  scroll-snap-align: start;
+}
+
+/* Forced Colors / High Contrast Mode fallbacks */
+@media (forced-colors: active) {
+  .glass-panel,
+  .glass-panel-strong,
+  dialog.drift-dialog {
+    border: 1px solid CanvasText;
+    background: Canvas;
+  }
+
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+}

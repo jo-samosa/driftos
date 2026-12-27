@@ -1,0 +1,3 @@
+ran_at,run_key,pipeline_name,run_status,rows_extracted,rows_loaded,rows_quarantined,anomaly_count
+2026-12-27T12:29:58.551438+00:00,live-demo-2026-w52,weekly-synthetic-claims-etl,WARNING,50,47,3,3
+2026-12-27T12:29:58.797087+00:00,live-demo-2026-w52,weekly-synthetic-claims-etl,WARNING,50,47,3,3
