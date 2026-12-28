@@ -1,8 +1,8 @@
 # Weekly Synthetic Claims ETL — Latest Run Report
 
 - **Pipeline:** `weekly-synthetic-claims-etl`
-- **Run Key (Idempotency):** `live-demo-2026-w52`
-- **Timestamp (UTC):** `2026-12-27T12:29:58.797087+00:00`
+- **Run Key (Idempotency):** `weekly-2026-w53-weekly-synthetic-claims-etl`
+- **Timestamp (UTC):** `2026-12-28T19:36:43.890256+00:00`
 - **Status:** **WARNING**
 
 ## Metrics
@@ -16,6 +16,6 @@
 
 ## Anomalies Caught & Quarantined
 
-- duplicate claim_id skipped (SYN-20261227-0004)
+- duplicate claim_id skipped (SYN-20261228-0004)
 - missing or unrecognized CDT code quarantined (row #25)
 - invalid non-positive billed_amount (-185.50) quarantined (row #38)
