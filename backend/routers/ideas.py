@@ -18,6 +18,7 @@ from backend.models import (
 )
 from backend.routers.orbs import pick_open_position
 from backend.services.ai_assistant import generate_quest_guide_json, is_ai_enabled
+from backend.services.firebase_auth import require_writer
 from backend.services.xp_engine import award_xp, build_profile_response
 
 router = APIRouter(prefix="/api/ideas", tags=["ideas"])
@@ -44,7 +45,7 @@ def list_ideas(
     return list(session.exec(statement).all())
 
 
-@router.post("", response_model=IdeaNode, status_code=201)
+@router.post("", response_model=IdeaNode, status_code=201, dependencies=[Depends(require_writer)])
 def create_idea(
     payload: IdeaCreate,
     session: Session = Depends(get_session),
@@ -65,7 +66,11 @@ def create_idea(
     return idea
 
 
-@router.patch("/{idea_id}", response_model=IdeaUpdateResponse)
+@router.patch(
+    "/{idea_id}",
+    response_model=IdeaUpdateResponse,
+    dependencies=[Depends(require_writer)],
+)
 def update_idea(
     idea_id: int,
     payload: IdeaUpdate,
@@ -100,7 +105,7 @@ def update_idea(
     return IdeaUpdateResponse(idea=idea, profile=profile, xp_awarded=xp_awarded)
 
 
-@router.delete("/{idea_id}", status_code=204)
+@router.delete("/{idea_id}", status_code=204, dependencies=[Depends(require_writer)])
 def delete_idea(idea_id: int, session: Session = Depends(get_session)) -> None:
     """Delete an idea node."""
     idea = session.get(IdeaNode, idea_id)
@@ -110,7 +115,12 @@ def delete_idea(idea_id: int, session: Session = Depends(get_session)) -> None:
     session.commit()
 
 
-@router.post("/{idea_id}/spawn-orb", response_model=Orb, status_code=201)
+@router.post(
+    "/{idea_id}/spawn-orb",
+    response_model=Orb,
+    status_code=201,
+    dependencies=[Depends(require_writer)],
+)
 def spawn_orb_from_idea(
     idea_id: int,
     session: Session = Depends(get_session),

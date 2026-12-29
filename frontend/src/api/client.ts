@@ -1,4 +1,5 @@
 import type {
+  AuthConfigResponse,
   IdeaCategory,
   IdeaNode,
   IdeaStage,
@@ -18,13 +19,35 @@ import type {
 
 const API_BASE = "";
 
+type AuthTokenProvider = (promptIfMissing: boolean) => Promise<string | null>;
+let authTokenProvider: AuthTokenProvider | null = null;
+
+export function setAuthTokenProvider(provider: AuthTokenProvider | null): void {
+  authTokenProvider = provider;
+}
+
+const READ_ONLY_POST_PATHS = new Set(["/api/orbs/clarify", "/api/memories/synthesize"]);
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const method = (init?.method ?? "GET").toUpperCase();
+  const isMutation =
+    method !== "GET" && method !== "HEAD" && !READ_ONLY_POST_PATHS.has(path.split("?")[0]);
+
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(init?.headers as Record<string, string> | undefined),
+  };
+
+  if (isMutation && authTokenProvider) {
+    const token = await authTokenProvider(true);
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+  }
+
   const res = await fetch(`${API_BASE}${path}`, {
-    headers: {
-      "Content-Type": "application/json",
-      ...(init?.headers || {}),
-    },
     ...init,
+    headers,
   });
 
   if (!res.ok) {
@@ -47,6 +70,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  getAuthConfig: () => request<AuthConfigResponse>("/api/auth/config"),
+
   getProfile: () => request<Profile>("/api/profile"),
 
   updateProfile: (payload: { notebook_url?: string; gemini_url?: string }) =>

@@ -1,0 +1,341 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Public non-PII user identity profile for DriftOS.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown in the HUD.",
+          "maxLength": 100
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Avatar image URL.",
+          "maxLength": 2048
+        },
+        "role": {
+          "type": "string",
+          "description": "Workspace role ('owner' or 'member').",
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO-8601 UTC creation timestamp.",
+          "maxLength": 64
+        }
+      },
+      "required": ["uid", "role", "createdAt"]
+    },
+    "Profile": {
+      "title": "Profile",
+      "description": "Gamification progression (XP, level, momentum) and Hyperwidget URLs.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "description": "Numeric profile identifier."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "maxLength": 128
+        },
+        "totalXp": {
+          "type": "integer",
+          "description": "Cumulative XP earned across all tracks."
+        },
+        "level": {
+          "type": "integer",
+          "description": "Calculated level from totalXp."
+        },
+        "momentum": {
+          "type": "integer",
+          "description": "Anti-burnout momentum meter (0-100)."
+        },
+        "notebookUrl": {
+          "type": "string",
+          "description": "Target Google NotebookLM URL.",
+          "maxLength": 2048
+        },
+        "geminiUrl": {
+          "type": "string",
+          "description": "Target Gemini App or Gem URL.",
+          "maxLength": 2048
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO-8601 UTC last update timestamp.",
+          "maxLength": 64
+        }
+      },
+      "required": ["id", "ownerId", "totalXp", "level", "momentum", "notebookUrl", "geminiUrl", "updatedAt"]
+    },
+    "Orb": {
+      "title": "Orb",
+      "description": "Floating reminder / micro-quest displayed on Drift Canvas and recorded on Timeline once completed.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "description": "Numeric orb identifier."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "description": "Short micro-quest title.",
+          "maxLength": 140
+        },
+        "description": {
+          "type": "string",
+          "description": "Quest summary and context.",
+          "maxLength": 1200
+        },
+        "track": {
+          "type": "string",
+          "description": "Skill track (data_etl, app_dev, ai_auto, portfolio, wildcard).",
+          "maxLength": 32
+        },
+        "effortMins": {
+          "type": "integer",
+          "description": "Estimated effort in minutes (5-180)."
+        },
+        "xpReward": {
+          "type": "integer",
+          "description": "XP awarded upon completion (10-500)."
+        },
+        "status": {
+          "type": "string",
+          "description": "Lifecycle state (floating, completed, snoozed).",
+          "maxLength": 24
+        },
+        "source": {
+          "type": "string",
+          "description": "Origin (manual, ai_generated, etl_webhook).",
+          "maxLength": 32
+        },
+        "posX": {
+          "type": "number",
+          "description": "Horizontal coordinate percentage."
+        },
+        "posY": {
+          "type": "number",
+          "description": "Vertical coordinate percentage."
+        },
+        "guideJson": {
+          "type": "string",
+          "description": "Serialized JSON step-by-step quest guide.",
+          "maxLength": 20000
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO-8601 UTC creation timestamp.",
+          "maxLength": 64
+        },
+        "completedAt": {
+          "type": "string",
+          "description": "ISO-8601 UTC completion timestamp when completed.",
+          "maxLength": 64
+        }
+      },
+      "required": ["id", "ownerId", "title", "description", "track", "effortMins", "xpReward", "status", "source", "posX", "posY", "createdAt"]
+    },
+    "Memory": {
+      "title": "Memory",
+      "description": "Persistent personal assistant note, link, or reflection in Memory Vault.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "description": "Numeric memory identifier."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "maxLength": 128
+        },
+        "content": {
+          "type": "string",
+          "description": "Captured raw thought or note.",
+          "maxLength": 4000
+        },
+        "aiSummary": {
+          "type": "string",
+          "description": "Optional one-line synthesis.",
+          "maxLength": 500
+        },
+        "tags": {
+          "type": "string",
+          "description": "Comma-separated tags.",
+          "maxLength": 300
+        },
+        "track": {
+          "type": "string",
+          "description": "Optional associated skill track.",
+          "maxLength": 32
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Whether this note is pinned."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO-8601 UTC creation timestamp.",
+          "maxLength": 64
+        }
+      },
+      "required": ["id", "ownerId", "content", "tags", "pinned", "createdAt"]
+    },
+    "PipelineRun": {
+      "title": "PipelineRun",
+      "description": "Automated scheduled ETL run telemetry and human-in-the-loop review log.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "description": "Numeric pipeline run identifier."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "maxLength": 128
+        },
+        "runKey": {
+          "type": "string",
+          "description": "Optional idempotency key.",
+          "maxLength": 128
+        },
+        "pipelineName": {
+          "type": "string",
+          "description": "Pipeline identifier.",
+          "maxLength": 160
+        },
+        "runStatus": {
+          "type": "string",
+          "description": "Run outcome (SUCCESS, WARNING, FAILED).",
+          "maxLength": 24
+        },
+        "rowsExtracted": {
+          "type": "integer",
+          "description": "Rows pulled in batch."
+        },
+        "rowsLoaded": {
+          "type": "integer",
+          "description": "Valid rows loaded cleanly."
+        },
+        "rowsQuarantined": {
+          "type": "integer",
+          "description": "Invalid rows quarantined."
+        },
+        "anomaliesJson": {
+          "type": "string",
+          "description": "JSON array of anomaly descriptions.",
+          "maxLength": 10000
+        },
+        "reviewed": {
+          "type": "boolean",
+          "description": "Whether the run has been reviewed."
+        },
+        "reviewNotes": {
+          "type": "string",
+          "description": "Optional review reflection notes.",
+          "maxLength": 2000
+        },
+        "ranAt": {
+          "type": "string",
+          "description": "ISO-8601 UTC execution timestamp.",
+          "maxLength": 64
+        }
+      },
+      "required": ["id", "ownerId", "pipelineName", "runStatus", "rowsExtracted", "rowsLoaded", "rowsQuarantined", "anomaliesJson", "reviewed", "ranAt"]
+    },
+    "IdeaNode": {
+      "title": "IdeaNode",
+      "description": "Skill tree milestone or micro-SaaS/widget concept in Idea Forge.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "description": "Numeric idea identifier."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "description": "Milestone or concept title.",
+          "maxLength": 160
+        },
+        "category": {
+          "type": "string",
+          "description": "Category (skill_milestone, widget_idea, automation_concept).",
+          "maxLength": 32
+        },
+        "track": {
+          "type": "string",
+          "description": "Skill track.",
+          "maxLength": 32
+        },
+        "stage": {
+          "type": "string",
+          "description": "Progress stage (spark, prototyping, shipped).",
+          "maxLength": 24
+        },
+        "notes": {
+          "type": "string",
+          "description": "Implementation notes.",
+          "maxLength": 3000
+        },
+        "linkedUrl": {
+          "type": "string",
+          "description": "Optional proof URL (GitHub repo or live demo).",
+          "maxLength": 500
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO-8601 UTC last update timestamp.",
+          "maxLength": 64
+        }
+      },
+      "required": ["id", "ownerId", "title", "category", "track", "stage", "notes", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Non-PII DriftOS user profiles."
+    },
+    "/profiles/{profileId}": {
+      "schema": "Profile",
+      "description": "User gamification progression and Hyperwidget links."
+    },
+    "/orbs/{orbId}": {
+      "schema": "Orb",
+      "description": "Floating, snoozed, and completed quest orbs with persisted guides."
+    },
+    "/memories/{memoryId}": {
+      "schema": "Memory",
+      "description": "Memory Vault thoughts, links, and reflections."
+    },
+    "/pipeline_runs/{runId}": {
+      "schema": "PipelineRun",
+      "description": "Scheduled ETL pipeline execution metrics and review notes."
+    },
+    "/ideas/{ideaId}": {
+      "schema": "IdeaNode",
+      "description": "Skill Tree milestones and Micro-SaaS/Widget concepts."
+    }
+  }
+}

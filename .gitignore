@@ -12,6 +12,8 @@ vendor/
 .env
 .env.local
 .firebaserc
+firebase-applet-config.json
+
 
 # Node / Frontend
 frontend/node_modules/

@@ -25,8 +25,11 @@ def seed_database(target_engine=None) -> dict[str, int]:
     counts = {"orbs": 0, "memories": 0, "pipelines": 0, "ideas": 0}
 
     with Session(active_engine) as session:
-        existing_orbs = session.exec(select(Orb)).first()
-        if existing_orbs is not None:
+        already_populated = any(
+            session.exec(select(model)).first() is not None
+            for model in (UserProfile, Orb, Memory, PipelineRun, IdeaNode)
+        )
+        if already_populated:
             return counts
 
         # 1. UserProfile with welcoming starting level and healthy momentum

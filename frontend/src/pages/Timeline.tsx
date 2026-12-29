@@ -4,6 +4,9 @@ import {
   BookOpen,
   CheckCircle2,
   Clock,
+  Cloud,
+  Copy,
+  Download,
   ExternalLink,
   History,
   Rocket,
@@ -12,11 +15,21 @@ import {
 } from "lucide-react";
 import { QuestGuideModal } from "../components/QuestGuideModal";
 import { formatRelativeTime, getTrackMeta, TRACK_LIST } from "../lib/tracks";
-import type { Orb, TimelineEvent, TimelinePoint, TimelineResponse, TrackType } from "../types/driftos";
+import type {
+  Orb,
+  Profile,
+  TimelineEvent,
+  TimelinePoint,
+  TimelineResponse,
+  TrackType,
+} from "../types/driftos";
 
 interface TimelineProps {
   timeline: TimelineResponse | null;
+  profile: Profile | null;
+  cloudPersistence: boolean;
   onBrainstormOrb: (orb: Orb) => void;
+  onCopySuccess: (message: string) => void;
 }
 
 const KIND_META: Record<
@@ -202,7 +215,13 @@ function XpTrajectoryVisual({ series }: { series: TimelinePoint[] }) {
   );
 }
 
-export function Timeline({ timeline, onBrainstormOrb }: TimelineProps) {
+export function Timeline({
+  timeline,
+  profile,
+  cloudPersistence,
+  onBrainstormOrb,
+  onCopySuccess,
+}: TimelineProps) {
   const [kindFilter, setKindFilter] = useState<TimelineEvent["kind"] | "all">("all");
   const [trackFilter, setTrackFilter] = useState<TrackType | "all">("all");
   const [guideOrb, setGuideOrb] = useState<Orb | null>(null);
@@ -231,22 +250,125 @@ export function Timeline({ timeline, onBrainstormOrb }: TimelineProps) {
     return groups;
   }, [filteredEvents]);
 
+  const buildProgressMarkdown = () => {
+    const nowIso = new Date().toISOString().replace("T", " ").slice(0, 16) + " UTC";
+    const lines = [
+      "# DriftOS — Completed Progress Log",
+      "",
+      `> Exported from DriftOS Observatory · ${nowIso}`,
+      "",
+      "## Overview",
+      "",
+      "| Metric | Value |",
+      "| --- | ---: |",
+      `| Current Level | **Level ${profile?.level ?? 1}** |`,
+      `| Total XP | **${profile?.total_xp ?? timeline?.total_xp_logged ?? 0} XP** |`,
+      `| Momentum Meter | **${profile?.momentum ?? 0}%** |`,
+      `| Completed Milestones | **${timeline?.total_completed ?? 0}** |`,
+      `| Quest Orbs Cleared | ${timeline?.orbs_completed ?? 0} |`,
+      `| ETL Runs Reviewed | ${timeline?.pipelines_reviewed ?? 0} |`,
+      `| Shipped Builds | ${timeline?.ideas_shipped ?? 0} |`,
+      "",
+      "## Completed Timeline (Newest First)",
+      "",
+    ];
+
+    if (events.length === 0) {
+      lines.push("_No completed milestones recorded yet._");
+      return lines.join("\n") + "\n";
+    }
+
+    let currentDay = "";
+    for (const ev of events) {
+      const day = ev.completed_at.slice(0, 10);
+      if (day !== currentDay) {
+        currentDay = day;
+        lines.push(`### ${day}`, "");
+      }
+      const trackMeta = getTrackMeta(ev.track);
+      const kindMeta = KIND_META[ev.kind];
+      const bits = [kindMeta.label, trackMeta.shortLabel, `+${ev.xp_earned} XP`];
+      if (ev.effort_mins) bits.push(`${ev.effort_mins}m`);
+      lines.push(`- **${ev.title}** (\`${bits.join(" · ")}\`)`);
+      if (ev.subtitle) lines.push(`  - ${ev.subtitle}`);
+      if (ev.linked_url) lines.push(`  - Proof: ${ev.linked_url}`);
+    }
+    lines.push("");
+    return lines.join("\n");
+  };
+
+  const handleCopyMarkdown = async () => {
+    const md = buildProgressMarkdown();
+    try {
+      await navigator.clipboard.writeText(md);
+    } catch {
+      const el = document.createElement("textarea");
+      el.value = md;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand("copy");
+      document.body.removeChild(el);
+    }
+    onCopySuccess("Progress Log Markdown copied for GitHub or NotebookLM!");
+  };
+
+  const handleDownloadMarkdown = () => {
+    const md = buildProgressMarkdown();
+    const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `PROGRESS_LOG-${new Date().toISOString().slice(0, 10)}.md`;
+    link.click();
+    URL.revokeObjectURL(url);
+    onCopySuccess("Downloaded PROGRESS_LOG Markdown snapshot.");
+  };
+
   return (
     <section
       aria-labelledby="timeline-heading"
       className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pb-28 pt-4 sm:px-6"
     >
-      {/* Header */}
-      <div>
-        <h1
-          id="timeline-heading"
-          className="font-display text-xl font-bold tracking-tight text-slate-50 sm:text-2xl"
-        >
-          Completed Log &amp; Timeline
-        </h1>
-        <p className="mt-0.5 text-sm text-slate-300">
-          Every completed orb, reviewed ETL run, and shipped project milestone is recorded automatically in your live growth timeline.
-        </p>
+      {/* Header + 1-Click Markdown Export */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1
+              id="timeline-heading"
+              className="font-display text-xl font-bold tracking-tight text-slate-50 sm:text-2xl"
+            >
+              Completed Log &amp; Timeline
+            </h1>
+            {cloudPersistence && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-400/12 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-200">
+                <Cloud className="h-3 w-3" aria-hidden="true" />
+                Firestore + GitHub Sync
+              </span>
+            )}
+          </div>
+          <p className="mt-0.5 text-sm text-slate-300">
+            Every completed orb, reviewed ETL run, and shipped build is persisted in the cloud and synced daily to <code className="rounded bg-slate-900 px-1.5 py-0.5 text-xs text-cyan-200">PROGRESS_LOG.md</code> on GitHub.
+          </p>
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleCopyMarkdown()}
+            className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/80 px-3.5 py-2 text-xs font-semibold text-slate-100 hover:border-cyan-400/50 hover:text-white"
+          >
+            <Copy className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
+            <span>Copy Markdown</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadMarkdown}
+            className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-400/14 px-3.5 py-2 text-xs font-semibold text-emerald-100 hover:bg-emerald-400/22"
+          >
+            <Download className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
+            <span>Download .md</span>
+          </button>
+        </div>
       </div>
 
       {/* Summary KPI Cards */}

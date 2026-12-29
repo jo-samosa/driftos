@@ -1,0 +1,178 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model (Server-Only via Firebase Admin SDK)
+// ===============================================================
+//
+// This security rules file assumes the following Cloud Firestore
+// data structures for DriftOS (aligned with firebase-blueprint.json
+// and backend/services/firestore_store.py).
+//
+// Architecture invariant:
+//   ALL 6 collections below are strictly SERVER-ONLY. DriftOS's
+//   frontend (frontend/src/lib/firebase.ts) initializes ONLY
+//   firebase/auth (Google Sign-In) and sends the Firebase ID token
+//   to the FastAPI backend. The browser never initializes or calls
+//   firebase/firestore directly. All legitimate reads, hydration,
+//   and writes execute exclusively server-side through FastAPI via
+//   the Firebase Admin SDK (which bypasses client security rules).
+//
+// Collection: /users/{userId}
+// Access Mode: Server-only (Firebase Admin SDK via FastAPI)
+// Document ID: Firebase Auth UID ({userId})
+// Fields:
+//   - uid: string (required, 1..128 chars, must equal {userId}, immutable)
+//   - displayName: string (optional, 1..100 chars)
+//   - photoURL: string (optional, valid http/https URL, <= 2048 chars)
+//   - role: string (required, enum ['owner', 'member'], immutable)
+//   - createdAt: string (required, ISO-8601 UTC timestamp, <= 64 chars, immutable)
+//   Note: Strictly non-PII (no email, phone, or credentials stored).
+//
+// Collection: /profiles/{profileId}
+// Access Mode: Server-only (Firebase Admin SDK via FastAPI)
+// Document ID: Singleton numeric profile ID string ("1")
+// Fields:
+//   - id: integer (required, >= 1, immutable)
+//   - ownerId: string (required, 1..128 chars, owner Firebase Auth UID, immutable)
+//   - totalXp: integer (required, >= 0)
+//   - level: integer (required, >= 1)
+//   - momentum: integer (required, 0..100)
+//   - notebookUrl: string (required, valid http/https URL, <= 2048 chars)
+//   - geminiUrl: string (required, valid http/https URL, <= 2048 chars)
+//   - updatedAt: string (required, ISO-8601 UTC timestamp, <= 64 chars)
+//
+// Collection: /orbs/{orbId}
+// Access Mode: Server-only (Firebase Admin SDK via FastAPI)
+// Document ID: Numeric orb ID string matching field `id`
+// Fields:
+//   - id: integer (required, >= 1, immutable)
+//   - ownerId: string (required, 1..128 chars, owner Firebase Auth UID, immutable)
+//   - title: string (required, 1..140 chars)
+//   - description: string (required, 0..1200 chars)
+//   - track: string (required, enum ['data_etl', 'app_dev', 'ai_auto', 'portfolio', 'wildcard'])
+//   - effortMins: integer (required, 5..180)
+//   - xpReward: integer (required, 10..500)
+//   - status: string (required, enum ['floating', 'completed', 'snoozed'])
+//   - source: string (required, enum ['manual', 'ai_generated', 'etl_webhook'], immutable)
+//   - posX: number (required, 0..100)
+//   - posY: number (required, 0..100)
+//   - guideJson: string (optional, 0..20000 chars)
+//   - createdAt: string (required, ISO-8601 UTC timestamp, <= 64 chars, immutable)
+//   - completedAt: string (optional, ISO-8601 UTC timestamp, <= 64 chars)
+//
+// Collection: /memories/{memoryId}
+// Access Mode: Server-only (Firebase Admin SDK via FastAPI)
+// Document ID: Numeric memory ID string matching field `id`
+// Fields:
+//   - id: integer (required, >= 1, immutable)
+//   - ownerId: string (required, 1..128 chars, owner Firebase Auth UID, immutable)
+//   - content: string (required, 1..4000 chars)
+//   - aiSummary: string (optional, 0..500 chars)
+//   - tags: string (required, 0..300 chars)
+//   - track: string (optional, enum ['data_etl', 'app_dev', 'ai_auto', 'portfolio', 'wildcard'])
+//   - pinned: boolean (required)
+//   - createdAt: string (required, ISO-8601 UTC timestamp, <= 64 chars, immutable)
+//
+// Collection: /pipeline_runs/{runId}
+// Access Mode: Server-only (Firebase Admin SDK via FastAPI)
+// Document ID: Numeric pipeline run ID string matching field `id`
+// Fields:
+//   - id: integer (required, >= 1, immutable)
+//   - ownerId: string (required, 1..128 chars, owner Firebase Auth UID, immutable)
+//   - runKey: string (optional, 1..128 chars, immutable)
+//   - pipelineName: string (required, 1..160 chars)
+//   - runStatus: string (required, enum ['SUCCESS', 'WARNING', 'FAILED'])
+//   - rowsExtracted: integer (required, >= 0)
+//   - rowsLoaded: integer (required, >= 0)
+//   - rowsQuarantined: integer (required, >= 0)
+//   - anomaliesJson: string (required, 0..10000 chars)
+//   - reviewed: boolean (required)
+//   - reviewNotes: string (optional, 0..2000 chars)
+//   - ranAt: string (required, ISO-8601 UTC timestamp, <= 64 chars, immutable)
+//
+// Collection: /ideas/{ideaId}
+// Access Mode: Server-only (Firebase Admin SDK via FastAPI)
+// Document ID: Numeric idea ID string matching field `id`
+// Fields:
+//   - id: integer (required, >= 1, immutable)
+//   - ownerId: string (required, 1..128 chars, owner Firebase Auth UID, immutable)
+//   - title: string (required, 1..160 chars)
+//   - category: string (required, enum ['skill_milestone', 'widget_idea', 'automation_concept'])
+//   - track: string (required, enum ['data_etl', 'app_dev', 'ai_auto', 'portfolio', 'wildcard'])
+//   - stage: string (required, enum ['spark', 'prototyping', 'shipped'])
+//   - notes: string (required, 0..3000 chars)
+//   - linkedUrl: string (optional, valid http/https URL, <= 500 chars)
+//   - updatedAt: string (required, ISO-8601 UTC timestamp, <= 64 chars)
+//
+// ===============================================================
+// Access Matrix
+// ===============================================================
+//
+// Principals:
+//   - Unauthenticated Client SDK: Denied everywhere.
+//   - Authenticated Client SDK (any Firebase Auth user): Denied everywhere.
+//     Zero direct client SDK reads or writes are permitted on any collection.
+//   - FastAPI Backend (Firebase Admin SDK): Bypasses client rules and serves
+//     as the sole authoritative data plane (backend/services/firestore_store.py),
+//     enforcing verified Google owner email (backend/services/firebase_auth.py)
+//     for interactive mutations and constant-time X-API-Key verification
+//     (backend/routers/pipelines.py) for scheduled ETL webhook ingestion.
+//
+// Rationale:
+//   DriftOS is a single-tenant personal workspace hydrated server-side into
+//   SQLite on cold start. Denying all direct Firestore Client SDK access
+//   eliminates shadow-document injection, singleton profile/URL poisoning,
+//   XP/audit tampering, privilege escalation, and unauthorized reads by any
+//   external Firebase Auth user.
+//
+// | Path                   | Client Get | Client List | Client Create | Client Update | Client Delete | Server (Admin SDK) |
+// |------------------------|------------|-------------|---------------|---------------|---------------|--------------------|
+// | /users/{userId}        | Deny       | Deny        | Deny          | Deny          | Deny          | Read / Write       |
+// | /profiles/{profileId}  | Deny       | Deny        | Deny          | Deny          | Deny          | Read / Write       |
+// | /orbs/{orbId}          | Deny       | Deny        | Deny          | Deny          | Deny          | Read / Write       |
+// | /memories/{memoryId}   | Deny       | Deny        | Deny          | Deny          | Deny          | Read / Write       |
+// | /pipeline_runs/{runId} | Deny       | Deny        | Deny          | Deny          | Deny          | Read / Write       |
+// | /ideas/{ideaId}        | Deny       | Deny        | Deny          | Deny          | Deny          | Read / Write       |
+// | /{document=**}         | Deny       | Deny        | Deny          | Deny          | Deny          | N/A                |
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Server-only: Non-PII user identity profile managed via Firebase Admin SDK.
+    match /users/{userId} {
+      allow read, write: if false;
+    }
+
+    // Server-only: Singleton gamification progression and Hyperwidget URLs.
+    match /profiles/{profileId} {
+      allow read, write: if false;
+    }
+
+    // Server-only: Floating, snoozed, and completed quest orbs with persisted guides.
+    match /orbs/{orbId} {
+      allow read, write: if false;
+    }
+
+    // Server-only: Persistent Memory Vault thoughts, links, and reflections.
+    match /memories/{memoryId} {
+      allow read, write: if false;
+    }
+
+    // Server-only: Scheduled ETL pipeline telemetry and human-in-the-loop reviews.
+    match /pipeline_runs/{runId} {
+      allow read, write: if false;
+    }
+
+    // Server-only: Skill Tree milestones and Micro-SaaS / Widget Forge ideas.
+    match /ideas/{ideaId} {
+      allow read, write: if false;
+    }
+
+    // Default deny for all unmatched paths and nested subcollections.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

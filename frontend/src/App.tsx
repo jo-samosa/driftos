@@ -1,17 +1,25 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertCircle, CheckCircle2 } from "lucide-react";
-import { api } from "./api/client";
-import { HudBar } from "./components/HudBar";
+import { AlertCircle, CheckCircle2, ExternalLink } from "lucide-react";
+import { api, setAuthTokenProvider } from "./api/client";
+import { HudBar, type HudAuthUser } from "./components/HudBar";
 import { Hyperwidget } from "./components/Hyperwidget";
 import { NavDock } from "./components/NavDock";
 import { QuickCapture } from "./components/QuickCapture";
+import {
+  getCurrentIdToken,
+  getStandaloneBrowserUrl,
+  signInWithGooglePopup,
+  signOutFromFirebase,
+  subscribeToAuthState,
+} from "./lib/firebase";
 import { DriftCanvas } from "./pages/DriftCanvas";
 import { IdeaForge } from "./pages/IdeaForge";
 import { MemoryVault } from "./pages/MemoryVault";
 import { PipelineDeck } from "./pages/PipelineDeck";
 import { Timeline } from "./pages/Timeline";
 import type {
+  AuthConfigResponse,
   IdeaCategory,
   IdeaNode,
   IdeaStage,
@@ -47,8 +55,18 @@ export default function App() {
   const [pipelineDeck, setPipelineDeck] = useState<PipelineDeckResponse | null>(null);
   const [ideas, setIdeas] = useState<IdeaNode[]>([]);
   const [timeline, setTimeline] = useState<TimelineResponse | null>(null);
+  const [authConfig, setAuthConfig] = useState<AuthConfigResponse | null>(null);
+  const [authUser, setAuthUser] = useState<HudAuthUser | null>(null);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [signInBanner, setSignInBanner] = useState<{
+    message: string;
+    standaloneUrl: string;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+
+  const authConfigRef = useRef<AuthConfigResponse | null>(null);
+  authConfigRef.current = authConfig;
 
   const [canvasFilter, setCanvasFilter] = useState<TrackType | "all" | "quick">("all");
   const [selectedOrb, setSelectedOrb] = useState<Orb | null>(null);
@@ -70,6 +88,88 @@ export default function App() {
     }, 3600);
   }, []);
 
+  const handleGoogleSignIn = useCallback(async (): Promise<string | null> => {
+    const cfg = authConfigRef.current?.firebase_config ?? null;
+    if (!cfg) return null;
+    setAuthBusy(true);
+    try {
+      const result = await signInWithGooglePopup(cfg);
+      if (result.user) {
+        setSignInBanner(null);
+        setAuthUser({
+          uid: result.user.uid,
+          displayName: result.user.displayName,
+          email: result.user.email,
+          photoURL: result.user.photoURL,
+        });
+        notify(`Signed in as ${result.user.displayName || result.user.email}`);
+        return await result.user.getIdToken();
+      }
+      if (result.needsExternalBrowser) {
+        setSignInBanner({
+          message:
+            result.errorMessage ||
+            "Open DriftOS in a full browser tab to sign in with Google.",
+          standaloneUrl: result.standaloneUrl || getStandaloneBrowserUrl(),
+        });
+      } else if (result.errorMessage) {
+        notify(result.errorMessage, "error");
+      }
+      return null;
+    } finally {
+      setAuthBusy(false);
+    }
+  }, [notify]);
+
+  const handleGoogleSignOut = useCallback(async () => {
+    const cfg = authConfigRef.current?.firebase_config ?? null;
+    setAuthBusy(true);
+    try {
+      await signOutFromFirebase(cfg);
+      setAuthUser(null);
+      notify("Signed out of DriftOS.");
+    } finally {
+      setAuthBusy(false);
+    }
+  }, [notify]);
+
+  useEffect(() => {
+    setAuthTokenProvider(async (promptIfMissing: boolean) => {
+      const cfg = authConfigRef.current;
+      if (!cfg?.firebase_config) return null;
+      const existing = await getCurrentIdToken();
+      if (existing) return existing;
+      if (!cfg.auth_required || !promptIfMissing) return null;
+      const token = await handleGoogleSignIn();
+      if (!token) {
+        throw new Error("Sign in with Google to save changes in DriftOS.");
+      }
+      return token;
+    });
+    return () => setAuthTokenProvider(null);
+  }, [handleGoogleSignIn]);
+
+  useEffect(() => {
+    if (!authConfig?.firebase_config) {
+      setAuthUser(null);
+      return;
+    }
+    const unsub = subscribeToAuthState(authConfig.firebase_config, (user) => {
+      if (user) {
+        setSignInBanner(null);
+        setAuthUser({
+          uid: user.uid,
+          displayName: user.displayName,
+          email: user.email,
+          photoURL: user.photoURL,
+        });
+      } else {
+        setAuthUser(null);
+      }
+    });
+    return () => unsub();
+  }, [authConfig?.firebase_config]);
+
   const refreshTimeline = useCallback(async () => {
     try {
       const freshTimeline = await api.getTimeline();
@@ -81,7 +181,8 @@ export default function App() {
 
   const refreshAll = useCallback(async () => {
     try {
-      const [p, o, m, d, i, t] = await Promise.all([
+      const [cfg, p, o, m, d, i, t] = await Promise.all([
+        api.getAuthConfig().catch(() => null),
         api.getProfile(),
         api.listOrbs(),
         api.listMemories(),
@@ -89,6 +190,7 @@ export default function App() {
         api.listIdeas(),
         api.getTimeline(),
       ]);
+      if (cfg) setAuthConfig(cfg);
       setProfile(p);
       setOrbs(o);
       setMemories(m);
@@ -383,16 +485,25 @@ export default function App() {
     setCanvasFilter((prev) => (prev === track ? "all" : track));
   };
 
+  const cloudPersistence = authConfig?.persistence === "firestore";
+  const authEnabled = Boolean(authConfig?.firebase_config);
+
   return (
     <div className="observatory-bg min-h-screen text-slate-100">
       <HudBar
         profile={profile}
         activeTrackFilter={canvasFilter}
+        authEnabled={authEnabled}
+        authUser={authUser}
+        authBusy={authBusy}
+        cloudPersistence={cloudPersistence}
         onSelectTrack={handleSelectHudTrack}
         onOpenNewOrb={() => {
           setActiveLayer("canvas");
           setNewOrbModalOpen(true);
         }}
+        onSignIn={() => void handleGoogleSignIn()}
+        onSignOut={() => void handleGoogleSignOut()}
       />
 
       <NavDock
@@ -406,6 +517,36 @@ export default function App() {
       />
 
       <main id="drift-main" tabIndex={-1} className="focus:outline-none">
+        {signInBanner && (
+          <div
+            role="alert"
+            className="mx-auto mt-4 flex max-w-4xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-cyan-400/45 bg-cyan-500/12 px-4 py-3 text-sm text-cyan-100"
+          >
+            <span className="flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0 text-cyan-300" aria-hidden="true" />
+              {signInBanner.message}
+            </span>
+            <div className="flex items-center gap-2">
+              <a
+                href={signInBanner.standaloneUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-300/50 bg-cyan-400/20 px-3 py-1.5 text-xs font-semibold text-white hover:bg-cyan-400/30"
+              >
+                <span>Open in Browser to Sign In</span>
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              </a>
+              <button
+                type="button"
+                onClick={() => setSignInBanner(null)}
+                className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:text-white"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
+
         {loadError && (
           <div
             role="alert"
@@ -496,7 +637,10 @@ export default function App() {
             {activeLayer === "timeline" && (
               <Timeline
                 timeline={timeline}
+                profile={profile}
+                cloudPersistence={cloudPersistence}
                 onBrainstormOrb={handleBrainstormOrb}
+                onCopySuccess={(msg) => notify(msg)}
               />
             )}
           </>

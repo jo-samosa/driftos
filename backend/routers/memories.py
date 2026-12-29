@@ -22,6 +22,7 @@ from backend.services.ai_assistant import (
     memory_to_orb_payload,
     synthesize_memories,
 )
+from backend.services.firebase_auth import require_writer
 from backend.services.xp_engine import bump_momentum
 
 router = APIRouter(prefix="/api/memories", tags=["memories"])
@@ -55,7 +56,7 @@ def list_memories(
     return memories
 
 
-@router.post("", response_model=Memory, status_code=201)
+@router.post("", response_model=Memory, status_code=201, dependencies=[Depends(require_writer)])
 def create_memory(
     payload: MemoryCreate,
     session: Session = Depends(get_session),
@@ -81,7 +82,7 @@ def create_memory(
     return memory
 
 
-@router.patch("/{memory_id}", response_model=Memory)
+@router.patch("/{memory_id}", response_model=Memory, dependencies=[Depends(require_writer)])
 def update_memory(
     memory_id: int,
     payload: MemoryUpdate,
@@ -122,7 +123,7 @@ def update_memory(
     return memory
 
 
-@router.delete("/{memory_id}", status_code=204)
+@router.delete("/{memory_id}", status_code=204, dependencies=[Depends(require_writer)])
 def delete_memory(memory_id: int, session: Session = Depends(get_session)) -> None:
     """Remove a memory from the vault."""
     memory = session.get(Memory, memory_id)
@@ -132,7 +133,12 @@ def delete_memory(memory_id: int, session: Session = Depends(get_session)) -> No
     session.commit()
 
 
-@router.post("/{memory_id}/to-orb", response_model=Orb, status_code=201)
+@router.post(
+    "/{memory_id}/to-orb",
+    response_model=Orb,
+    status_code=201,
+    dependencies=[Depends(require_writer)],
+)
 def convert_memory_to_orb(
     memory_id: int,
     session: Session = Depends(get_session),

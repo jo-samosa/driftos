@@ -6,6 +6,23 @@ export type IdeaCategory = "skill_milestone" | "widget_idea" | "automation_conce
 export type IdeaStage = "spark" | "prototyping" | "shipped";
 export type LayerId = "canvas" | "vault" | "pipelines" | "forge" | "timeline";
 
+export interface FirebaseWebConfig {
+  apiKey: string;
+  appId: string;
+  authDomain: string;
+  messagingSenderId?: string;
+  projectId: string;
+  storageBucket?: string;
+  firestoreDatabaseId?: string;
+}
+
+export interface AuthConfigResponse {
+  auth_required: boolean;
+  firebase_config: FirebaseWebConfig | null;
+  persistence: string;
+  firestore_database_id: string | null;
+}
+
 export interface Profile {
   id: number;
   total_xp: number;

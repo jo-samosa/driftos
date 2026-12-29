@@ -24,6 +24,7 @@ from backend.models import (
 )
 from backend.routers.orbs import pick_open_position
 from backend.services.ai_assistant import generate_quest_guide_json, is_ai_enabled
+from backend.services.firebase_auth import require_writer
 from backend.services.xp_engine import award_xp, build_profile_response
 
 router = APIRouter(prefix="/api/pipelines", tags=["pipelines"])
@@ -164,7 +165,11 @@ def ingest_pipeline_run(
     )
 
 
-@router.post("/{run_id}/review", response_model=PipelineReviewResponse)
+@router.post(
+    "/{run_id}/review",
+    response_model=PipelineReviewResponse,
+    dependencies=[Depends(require_writer)],
+)
 def review_pipeline_run(
     run_id: int,
     payload: PipelineReviewRequest,

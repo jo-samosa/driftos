@@ -12,11 +12,20 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session
 
-from backend.database import get_database_dialect, get_session, init_db
+from backend.database import engine, get_database_dialect, get_session, init_db
 from backend.models import ProfileResponse, ProfileUpdate
 from backend.routers import ideas, memories, orbs, pipelines, timeline
 from backend.seed import seed_database
 from backend.services.ai_assistant import is_ai_enabled
+from backend.services.firebase_auth import (
+    is_auth_required,
+    load_firebase_web_config,
+    require_writer,
+)
+from backend.services.firestore_store import (
+    get_active_firestore_store,
+    init_firestore_persistence,
+)
 from backend.services.xp_engine import build_profile_response, get_or_create_profile
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -26,7 +35,12 @@ FRONTEND_DIST_DIR = ROOT_DIR / "frontend" / "dist"
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
-    if os.getenv("DRIFTOS_AUTO_SEED", "1") == "1":
+    store = init_firestore_persistence(engine)
+    hydrated_total = 0
+    if store is not None:
+        hydrated = store.hydrate_to_sqlite(engine)
+        hydrated_total = sum(hydrated.values())
+    if hydrated_total == 0 and os.getenv("DRIFTOS_AUTO_SEED", "1") == "1":
         seed_database()
     yield
 
@@ -62,11 +76,26 @@ app.include_router(timeline.router)
 @app.get("/api/health", tags=["system"])
 def health_check() -> dict[str, object]:
     """Liveness and capability check."""
+    store = get_active_firestore_store()
     return {
         "status": "ok",
         "service": "driftos",
         "database": get_database_dialect(),
+        "persistence": f"firestore:{store.database_id}" if store else get_database_dialect(),
+        "auth_required": is_auth_required(),
         "ai_enabled": is_ai_enabled(),
+    }
+
+
+@app.get("/api/auth/config", tags=["system"])
+def read_auth_config() -> dict[str, object]:
+    """Return public Firebase Web SDK configuration and auth requirement state."""
+    store = get_active_firestore_store()
+    return {
+        "auth_required": is_auth_required(),
+        "firebase_config": load_firebase_web_config(),
+        "persistence": "firestore" if store else get_database_dialect(),
+        "firestore_database_id": store.database_id if store else None,
     }
 
 
@@ -76,7 +105,12 @@ def read_profile(session: Session = Depends(get_session)) -> ProfileResponse:
     return build_profile_response(session, ai_enabled=is_ai_enabled())
 
 
-@app.patch("/api/profile", response_model=ProfileResponse, tags=["profile"])
+@app.patch(
+    "/api/profile",
+    response_model=ProfileResponse,
+    tags=["profile"],
+    dependencies=[Depends(require_writer)],
+)
 def update_profile(
     payload: ProfileUpdate,
     session: Session = Depends(get_session),

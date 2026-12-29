@@ -27,11 +27,12 @@ jobs:
           DRIFTOS_WEBHOOK_API_KEY: ${{ secrets.DRIFTOS_WEBHOOK_API_KEY }}
         run: |
           python automation/weekly_etl.py
+          python automation/sync_progress_log.py
 
-      - name: Commit updated ETL review artifacts
+      - name: Commit updated ETL & progress log artifacts
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add automation/latest_run.md automation/data_quality_log.csv
-          git diff --cached --quiet || git commit -m "chore(etl): log weekly synthetic claims run report"
+          git add automation/latest_run.md automation/data_quality_log.csv PROGRESS_LOG.md
+          git diff --cached --quiet || git commit -m "chore(etl): log weekly synthetic claims run and progress timeline"
           git push

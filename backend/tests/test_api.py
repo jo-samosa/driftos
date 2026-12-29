@@ -319,3 +319,216 @@ def test_timeline_aggregates_all_completed_events(client: TestClient):
     assert body["total_completed"] == len(body["events"])
     assert len(body["xp_series"]) == body["total_completed"]
     assert body["xp_series"][-1]["cumulative_xp"] == body["total_xp_logged"]
+
+    # Markdown export endpoint mirrors live Timeline
+    md_res = client.get("/api/timeline/markdown")
+    assert md_res.status_code == 200
+    assert "# DriftOS — Completed Progress Log" in md_res.text
+    assert "Verify SQL schema tests" in md_res.text
+    assert "Deductible Estimator" in md_res.text
+
+
+def test_firebase_auth_writer_guard(client: TestClient, monkeypatch):
+    from backend.services import firebase_auth
+
+    monkeypatch.setenv("DRIFTOS_REQUIRE_AUTH", "1")
+    monkeypatch.setenv("DRIFTOS_OWNER_EMAIL", "owner@example.com")
+
+    # Public reads still work (no login wall + GitHub Actions timeline sync)
+    assert client.get("/api/orbs").status_code == 200
+    assert client.get("/api/timeline").status_code == 200
+    cfg = client.get("/api/auth/config").json()
+    assert cfg["auth_required"] is True
+
+    # Write without token is rejected with 401
+    res_missing = client.post("/api/orbs", json={"title": "Blocked orb", "track": "app_dev"})
+    assert res_missing.status_code == 401
+
+    # Verified non-owner is rejected with 403
+    monkeypatch.setattr(
+        firebase_auth,
+        "verify_firebase_id_token",
+        lambda _tok: {
+            "uid": "visitor-123",
+            "email": "visitor@example.com",
+            "email_verified": True,
+        },
+    )
+    res_other = client.post(
+        "/api/orbs",
+        json={"title": "Visitor orb", "track": "app_dev"},
+        headers={"Authorization": "Bearer fake-visitor-token"},
+    )
+    assert res_other.status_code == 403
+
+    # Unverified owner email is rejected with 403
+    monkeypatch.setattr(
+        firebase_auth,
+        "verify_firebase_id_token",
+        lambda _tok: {
+            "uid": "owner-uid-1",
+            "email": "owner@example.com",
+            "email_verified": False,
+        },
+    )
+    res_unverified = client.post(
+        "/api/orbs",
+        json={"title": "Unverified orb", "track": "app_dev"},
+        headers={"Authorization": "Bearer fake-unverified-token"},
+    )
+    assert res_unverified.status_code == 403
+
+    # Verified owner succeeds
+    monkeypatch.setattr(
+        firebase_auth,
+        "verify_firebase_id_token",
+        lambda _tok: {
+            "uid": "owner-uid-1",
+            "email": "owner@example.com",
+            "email_verified": True,
+            "name": "Owner",
+        },
+    )
+    res_ok = client.post(
+        "/api/orbs",
+        json={"title": "Owner orb", "track": "app_dev"},
+        headers={"Authorization": "Bearer fake-owner-token"},
+    )
+    assert res_ok.status_code == 201
+    assert res_ok.json()["title"] == "Owner orb"
+
+
+def test_firestore_write_through_and_cold_start_hydration():
+    """Verify SQLite mutations persist to Firestore and survive a full container cold start."""
+    from sqlmodel import select
+    from backend.models import Orb, UserProfile
+    from backend.services.firestore_store import FirestoreStore, attach_firestore_sync
+
+    # Minimal in-memory fake Firestore client implementing collection/document/batch/stream
+    storage: dict[str, dict[str, dict]] = {}
+
+    class FakeSnap:
+        def __init__(self, doc_id: str, data: dict | None):
+            self.id = doc_id
+            self._data = data
+            self.exists = data is not None
+
+        def to_dict(self):
+            return dict(self._data) if self._data is not None else None
+
+    class FakeDocRef:
+        def __init__(self, coll: str, doc_id: str):
+            self.coll = coll
+            self.doc_id = doc_id
+
+        def get(self):
+            return FakeSnap(self.doc_id, storage.get(self.coll, {}).get(self.doc_id))
+
+        def set(self, payload: dict, merge: bool = False):
+            bucket = storage.setdefault(self.coll, {})
+            if merge and self.doc_id in bucket:
+                bucket[self.doc_id].update(payload)
+            else:
+                bucket[self.doc_id] = dict(payload)
+
+    class FakeColl:
+        def __init__(self, name: str):
+            self.name = name
+
+        def document(self, doc_id: str):
+            return FakeDocRef(self.name, doc_id)
+
+        def stream(self):
+            return [FakeSnap(k, v) for k, v in storage.get(self.name, {}).items()]
+
+    class FakeBatch:
+        def __init__(self):
+            self.ops = []
+
+        def set(self, ref: FakeDocRef, payload: dict):
+            self.ops.append(("set", ref, payload))
+
+        def delete(self, ref: FakeDocRef):
+            self.ops.append(("delete", ref, None))
+
+        def commit(self):
+            for kind, ref, payload in self.ops:
+                bucket = storage.setdefault(ref.coll, {})
+                if kind == "set":
+                    bucket[ref.doc_id] = dict(payload)
+                elif kind == "delete":
+                    bucket.pop(ref.doc_id, None)
+
+    class FakeFirestoreClient:
+        def collection(self, name: str):
+            return FakeColl(name)
+
+        def batch(self):
+            return FakeBatch()
+
+    fake_client = FakeFirestoreClient()
+    store = FirestoreStore(database_id="driftos-db", client=fake_client)
+    store.set_active_owner_id("uid-test-owner")
+
+    # Container 1 writes an orb, completes it, and updates profile
+    engine_1 = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    SQLModel.metadata.create_all(engine_1)
+    attach_firestore_sync(engine_1, store)
+
+    with Session(engine_1) as s1:
+        p = UserProfile(id=1, total_xp=250, level=2, momentum=72)
+        o1 = Orb(title="Persistent Quest", track="data_etl", xp_reward=120, status="completed")
+        o2 = Orb(title="Temporary Quest", track="wildcard", xp_reward=50, status="floating")
+        s1.add(p)
+        s1.add(o1)
+        s1.add(o2)
+        s1.commit()
+        temp_id = o2.id
+
+    with Session(engine_1) as s1:
+        to_del = s1.get(Orb, temp_id)
+        assert to_del is not None
+        s1.delete(to_del)
+        s1.commit()
+
+    assert len(storage["orbs"]) == 1
+    assert storage["profiles"]["1"]["totalXp"] == 250
+    assert storage["profiles"]["1"]["ownerId"] == "uid-test-owner"
+
+    # Inject a forged shadow document with non-canonical path ID — hydration must ignore it
+    storage["profiles"]["zzz"] = {
+        "id": 1,
+        "ownerId": "attacker-uid",
+        "totalXp": 99999,
+        "level": 99,
+        "momentum": 100,
+        "notebookUrl": "https://evil.example/",
+        "geminiUrl": "https://evil.example/",
+        "updatedAt": "2026-12-29T00:00:00+00:00",
+    }
+
+    # Container 2 cold-starts with a brand-new empty SQLite DB and hydrates from Firestore
+    engine_2 = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    SQLModel.metadata.create_all(engine_2)
+    attach_firestore_sync(engine_2, store)
+
+    counts = store.hydrate_to_sqlite(engine_2)
+    assert counts["orbs"] == 1
+    assert counts["profiles"] == 1
+
+    with Session(engine_2) as s2:
+        orbs = s2.exec(select(Orb)).all()
+        assert len(orbs) == 1
+        assert orbs[0].title == "Persistent Quest"
+        assert orbs[0].status == "completed"
+        prof = s2.get(UserProfile, 1)
+        assert prof is not None and prof.total_xp == 250
+        assert prof.notebook_url == "https://notebooklm.google.com/"
+
+        # Inserting a brand new orb after hydration gets a clean non-colliding ID
+        o3 = Orb(title="Post-Restart Quest", track="app_dev", xp_reward=80)
+        s2.add(o3)
+        s2.commit()
+        assert o3.id is not None and o3.id > orbs[0].id
+    assert len(storage["orbs"]) == 2
+

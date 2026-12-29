@@ -1,19 +1,38 @@
-import { Activity, Orbit, Plus, Trophy } from "lucide-react";
+import { Activity, Cloud, LogIn, LogOut, Orbit, Plus, Trophy } from "lucide-react";
 import { TRACK_LIST } from "../lib/tracks";
 import type { Profile, TrackType } from "../types/driftos";
+
+export interface HudAuthUser {
+  uid: string;
+  displayName: string | null;
+  email: string | null;
+  photoURL: string | null;
+}
 
 interface HudBarProps {
   profile: Profile | null;
   activeTrackFilter: TrackType | "all" | "quick";
+  authEnabled: boolean;
+  authUser: HudAuthUser | null;
+  authBusy: boolean;
+  cloudPersistence: boolean;
   onSelectTrack: (track: TrackType) => void;
   onOpenNewOrb: () => void;
+  onSignIn: () => void;
+  onSignOut: () => void;
 }
 
 export function HudBar({
   profile,
   activeTrackFilter,
+  authEnabled,
+  authUser,
+  authBusy,
+  cloudPersistence,
   onSelectTrack,
   onOpenNewOrb,
+  onSignIn,
+  onSignOut,
 }: HudBarProps) {
   const level = profile?.level ?? 1;
   const totalXp = profile?.total_xp ?? 0;
@@ -41,7 +60,7 @@ export function HudBar({
               <Orbit className="h-5 w-5 text-cyan-300" aria-hidden="true" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-display text-base font-bold tracking-tight text-slate-50">
                   DriftOS
                 </span>
@@ -49,6 +68,15 @@ export function HudBar({
                   <Trophy className="h-3 w-3" aria-hidden="true" />
                   LVL {level}
                 </span>
+                {cloudPersistence && (
+                  <span
+                    title="Persistent Cloud Firestore storage enabled"
+                    className="hidden items-center gap-1 rounded-md border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 text-[11px] font-medium text-emerald-200 sm:inline-flex"
+                  >
+                    <Cloud className="h-3 w-3" aria-hidden="true" />
+                    Firestore
+                  </span>
+                )}
               </div>
               <div className="mt-1 flex items-center gap-2">
                 <div
@@ -71,8 +99,8 @@ export function HudBar({
             </div>
           </div>
 
-          {/* Forgiving Momentum Meter + Quick Spawn */}
-          <div className="flex items-center gap-3">
+          {/* Forgiving Momentum Meter + Quick Spawn + Auth */}
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
             <div
               className="flex items-center gap-3 rounded-xl border border-slate-700/75 bg-slate-900/75 px-3.5 py-2"
               title="Momentum rises on every micro-quest, memory capture, and pipeline review — zero streak punishment."
@@ -106,11 +134,53 @@ export function HudBar({
             <button
               type="button"
               onClick={onOpenNewOrb}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-cyan-300/40 bg-cyan-400/18 px-3.5 py-2 text-sm font-semibold text-cyan-100 hover:border-cyan-300/70 hover:bg-cyan-400/26"
+              className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border border-cyan-300/40 bg-cyan-400/18 px-3.5 py-2 text-sm font-semibold text-cyan-100 hover:border-cyan-300/70 hover:bg-cyan-400/26"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               <span>New Orb</span>
             </button>
+
+            {authEnabled && (
+              authUser ? (
+                <div className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-700/80 bg-slate-900/80 px-2.5 py-1.5">
+                  {authUser.photoURL ? (
+                    <img
+                      src={authUser.photoURL}
+                      alt={authUser.displayName ?? "Signed-in account"}
+                      referrerPolicy="no-referrer"
+                      className="h-6 w-6 rounded-full border border-slate-600 object-cover"
+                    />
+                  ) : (
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-cyan-400/20 text-xs font-bold text-cyan-200">
+                      {(authUser.displayName || authUser.email || "U")[0].toUpperCase()}
+                    </span>
+                  )}
+                  <span className="hidden max-w-[8rem] truncate text-xs font-medium text-slate-200 md:inline">
+                    {authUser.displayName || authUser.email}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onSignOut}
+                    disabled={authBusy}
+                    aria-label="Sign out"
+                    title="Sign out"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white disabled:opacity-50"
+                  >
+                    <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onSignIn}
+                  disabled={authBusy}
+                  className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/80 px-3 py-2 text-xs font-semibold text-slate-100 hover:border-cyan-400/50 hover:bg-slate-800/90 disabled:opacity-50"
+                >
+                  <LogIn className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
+                  <span>{authBusy ? "Signing in..." : "Sign in"}</span>
+                </button>
+              )
+            )}
           </div>
         </div>
 

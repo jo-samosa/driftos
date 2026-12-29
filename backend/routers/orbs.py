@@ -29,6 +29,7 @@ from backend.services.ai_assistant import (
     is_ai_enabled,
     synthesize_memories,
 )
+from backend.services.firebase_auth import require_writer
 from backend.services.xp_engine import award_xp, build_profile_response
 
 router = APIRouter(prefix="/api/orbs", tags=["orbs"])
@@ -89,7 +90,7 @@ def list_orbs(
     return list(session.exec(statement).all())
 
 
-@router.post("", response_model=Orb, status_code=201)
+@router.post("", response_model=Orb, status_code=201, dependencies=[Depends(require_writer)])
 def create_orb(payload: OrbCreate, session: Session = Depends(get_session)) -> Orb:
     """Create a new floating reminder orb with a persisted step-by-step quest guide."""
     pos_x, pos_y = (
@@ -143,7 +144,7 @@ def clarify_orb(
     )
 
 
-@router.post("/generate", response_model=Orb, status_code=201)
+@router.post("/generate", response_model=Orb, status_code=201, dependencies=[Depends(require_writer)])
 def generate_guided_orb(
     payload: OrbGenerateRequest,
     session: Session = Depends(get_session),
@@ -182,7 +183,7 @@ def generate_guided_orb(
     return orb
 
 
-@router.patch("/{orb_id}", response_model=Orb)
+@router.patch("/{orb_id}", response_model=Orb, dependencies=[Depends(require_writer)])
 def update_orb(
     orb_id: int,
     payload: OrbUpdate,
@@ -208,7 +209,7 @@ def update_orb(
     return orb
 
 
-@router.delete("/{orb_id}", status_code=204)
+@router.delete("/{orb_id}", status_code=204, dependencies=[Depends(require_writer)])
 def delete_orb(orb_id: int, session: Session = Depends(get_session)) -> None:
     """Delete an orb permanently."""
     orb = session.get(Orb, orb_id)
@@ -218,7 +219,11 @@ def delete_orb(orb_id: int, session: Session = Depends(get_session)) -> None:
     session.commit()
 
 
-@router.post("/{orb_id}/complete", response_model=OrbCompleteResponse)
+@router.post(
+    "/{orb_id}/complete",
+    response_model=OrbCompleteResponse,
+    dependencies=[Depends(require_writer)],
+)
 def complete_orb(orb_id: int, session: Session = Depends(get_session)) -> OrbCompleteResponse:
     """Mark an orb completed, awarding Track XP and Momentum idempotently."""
     orb = session.get(Orb, orb_id)
@@ -246,7 +251,7 @@ def complete_orb(orb_id: int, session: Session = Depends(get_session)) -> OrbCom
     )
 
 
-@router.post("/shuffle", response_model=list[Orb])
+@router.post("/shuffle", response_model=list[Orb], dependencies=[Depends(require_writer)])
 def shuffle_orbs(
     payload: OrbShuffleRequest | None = None,
     session: Session = Depends(get_session),
@@ -278,7 +283,12 @@ def shuffle_orbs(
     return floating
 
 
-@router.post("/spawn-from-memories", response_model=Orb, status_code=201)
+@router.post(
+    "/spawn-from-memories",
+    response_model=Orb,
+    status_code=201,
+    dependencies=[Depends(require_writer)],
+)
 def spawn_orb_from_memories(session: Session = Depends(get_session)) -> Orb:
     """Generate and spawn a fresh orb inspired by pinned and recent memories."""
     memories = list(
