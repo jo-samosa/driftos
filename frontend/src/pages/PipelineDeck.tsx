@@ -8,11 +8,12 @@ import {
   RefreshCw,
   ShieldAlert,
   Sparkles,
+  Table2,
   Terminal,
   XCircle,
 } from "lucide-react";
 import { formatRelativeTime } from "../lib/tracks";
-import type { PipelineDeckResponse, PipelineRun, RunStatus } from "../types/driftos";
+import type { ClaimRow, PipelineDeckResponse, PipelineRun, RunStatus } from "../types/driftos";
 
 interface PipelineDeckProps {
   deck: PipelineDeckResponse | null;
@@ -45,6 +46,256 @@ const STATUS_META: Record<
     badgeClass: "border-rose-400/50 bg-rose-400/16 text-rose-200",
   },
 };
+
+function getRuleBadges(row: ClaimRow): Array<{ label: string; className: string }> {
+  const combined = `${(row.triggered_rules || []).join(" ")} ${(row.reasons || []).join(" ")}`.toLowerCase();
+  const badges: Array<{ label: string; className: string }> = [];
+
+  if (combined.includes("seen_ids") || combined.includes("duplicate")) {
+    badges.push({
+      label: "Duplicate ID · seen_ids",
+      className: "border-amber-400/45 bg-amber-400/14 text-amber-200",
+    });
+  }
+  if (combined.includes("cdt")) {
+    badges.push({
+      label: "Missing CDT · VALID_CDT_CODES",
+      className: "border-fuchsia-400/45 bg-fuchsia-400/14 text-fuchsia-200",
+    });
+  }
+  if (combined.includes("billed_amount") || combined.includes("non-positive")) {
+    badges.push({
+      label: "Negative Amount · billed_amount <= 0",
+      className: "border-rose-400/45 bg-rose-400/14 text-rose-200",
+    });
+  }
+  if (badges.length === 0 && (row.reasons?.length ?? 0) > 0) {
+    badges.push({
+      label: row.triggered_rules?.[0] || "Validation rule",
+      className: "border-amber-400/45 bg-amber-400/14 text-amber-200",
+    });
+  }
+  return badges;
+}
+
+function formatUsd(amount: number): string {
+  const abs = Math.abs(amount).toFixed(2);
+  return amount < 0 ? `-$${abs}` : `$${abs}`;
+}
+
+function ClaimRowsInspector({ run }: { run: PipelineRun }) {
+  const quarantinedRows = run.quarantined_rows ?? [];
+  const loadedRows = run.loaded_rows ?? [];
+  const hasAnyRowDetails = quarantinedRows.length > 0 || loadedRows.length > 0;
+
+  const [activeTab, setActiveTab] = useState<"quarantined" | "loaded">(
+    quarantinedRows.length > 0 ? "quarantined" : "loaded",
+  );
+
+  const visibleRows = activeTab === "quarantined" ? quarantinedRows : loadedRows;
+  const captionId = `pipeline-rows-caption-${run.id}-${activeTab}`;
+
+  if (!hasAnyRowDetails) {
+    return (
+      <div className="mt-5 rounded-2xl border border-slate-800/80 bg-slate-950/60 px-4 py-3 text-xs text-slate-400">
+        Row-level claim details were not recorded for this earlier run. Runs ingested after the row-inspector update automatically store inspectable <span className="text-slate-200">Quarantined Rows</span> and <span className="text-slate-200">Loaded Rows</span> tables.
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-5 border-t border-slate-800/80 pt-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-200">
+            <Table2 className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
+            <span>Synthetic Claim Row Inspector (Non-PHI)</span>
+          </h3>
+          <p className="mt-0.5 text-[11px] text-slate-400">
+            Rules checked on every row:{" "}
+            <code className="tabular-mono text-amber-200">seen_ids</code> (idempotency duplicate),{" "}
+            <code className="tabular-mono text-fuchsia-200">VALID_CDT_CODES</code> (procedure code allowlist),{" "}
+            <code className="tabular-mono text-rose-200">billed_amount &lt;= 0</code> (positive charge guard).
+          </p>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2" role="tablist" aria-label="Claim row tables">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "quarantined"}
+            onClick={() => setActiveTab("quarantined")}
+            className={`inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold ${
+              activeTab === "quarantined"
+                ? "border-amber-400/55 bg-amber-400/18 text-amber-100"
+                : "border-slate-800 bg-slate-900/75 text-slate-300 hover:border-slate-600 hover:text-white"
+            }`}
+          >
+            <AlertTriangle className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
+            <span>Quarantined Rows</span>
+            <span className="tabular-mono rounded-full bg-slate-950/70 px-1.5 py-0.5 text-[11px]">
+              {quarantinedRows.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "loaded"}
+            onClick={() => setActiveTab("loaded")}
+            className={`inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold ${
+              activeTab === "loaded"
+                ? "border-emerald-400/55 bg-emerald-400/18 text-emerald-100"
+                : "border-slate-800 bg-slate-900/75 text-slate-300 hover:border-slate-600 hover:text-white"
+            }`}
+          >
+            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
+            <span>Loaded Rows</span>
+            <span className="tabular-mono rounded-full bg-slate-950/70 px-1.5 py-0.5 text-[11px]">
+              {loadedRows.length}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {visibleRows.length === 0 ? (
+        <p className="mt-3 rounded-2xl border border-emerald-400/25 bg-emerald-400/8 px-3.5 py-3 text-xs text-emerald-200">
+          {activeTab === "quarantined"
+            ? "Zero quarantined rows in this run — every synthetic claim passed all three ETL validation rules."
+            : "No loaded rows stored for this run."}
+        </p>
+      ) : (
+        <div
+          tabIndex={0}
+          role="region"
+          aria-labelledby={captionId}
+          className="claim-table-wrapper mt-3 rounded-2xl border border-slate-800/90 bg-slate-950/90"
+        >
+          <table className="claim-table text-left text-xs">
+            <caption id={captionId} className="visually-hidden">
+              {activeTab === "quarantined"
+                ? `Quarantined synthetic claim rows for ${run.pipeline_name}`
+                : `Loaded synthetic claim rows for ${run.pipeline_name}`}
+            </caption>
+            <thead className="bg-slate-900/95 text-[11px] uppercase tracking-wider text-slate-300">
+              <tr>
+                <th scope="col" className="border-b border-slate-800 px-3 py-2.5">
+                  Claim ID
+                </th>
+                <th scope="col" className="border-b border-slate-800 px-3 py-2.5 text-right">
+                  Row #
+                </th>
+                <th scope="col" className="border-b border-slate-800 px-3 py-2.5">
+                  Service Date
+                </th>
+                <th scope="col" className="border-b border-slate-800 px-3 py-2.5">
+                  CDT Code
+                </th>
+                <th scope="col" className="border-b border-slate-800 px-3 py-2.5 text-right">
+                  Billed Amt
+                </th>
+                <th scope="col" className="border-b border-slate-800 px-3 py-2.5">
+                  Region
+                </th>
+                <th scope="col" className="border-b border-slate-800 px-3 py-2.5">
+                  {activeTab === "quarantined" ? "Rule Triggered & Reason" : "Validation Status"}
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/70">
+              {visibleRows.map((item, idx) => {
+                const isBadCdt = !item.cdt_code;
+                const isBadAmount = item.billed_amount <= 0;
+                const badges = activeTab === "quarantined" ? getRuleBadges(item) : [];
+
+                return (
+                  <tr
+                    key={`${run.id}-${activeTab}-${item.row}-${item.claim_id}-${idx}`}
+                    className="hover:bg-slate-900/55"
+                  >
+                    <th
+                      scope="row"
+                      className="tabular-mono whitespace-nowrap px-3 py-2.5 font-semibold text-slate-100"
+                    >
+                      {item.claim_id}
+                    </th>
+                    <td
+                      data-label="Row #"
+                      className="tabular-mono whitespace-nowrap px-3 py-2.5 text-right text-slate-300"
+                    >
+                      #{item.row}
+                    </td>
+                    <td
+                      data-label="Service Date"
+                      className="tabular-mono whitespace-nowrap px-3 py-2.5 text-slate-300"
+                    >
+                      {item.service_date}
+                    </td>
+                    <td data-label="CDT Code" className="tabular-mono whitespace-nowrap px-3 py-2.5">
+                      {isBadCdt ? (
+                        <span className="rounded-md border border-fuchsia-400/50 bg-fuchsia-400/15 px-1.5 py-0.5 text-[11px] font-semibold text-fuchsia-200">
+                          NULL
+                        </span>
+                      ) : (
+                        <span className="text-cyan-200">{item.cdt_code}</span>
+                      )}
+                    </td>
+                    <td
+                      data-label="Billed Amt"
+                      className={`tabular-mono whitespace-nowrap px-3 py-2.5 text-right font-semibold ${
+                        isBadAmount ? "text-rose-300" : "text-slate-100"
+                      }`}
+                    >
+                      {formatUsd(item.billed_amount)}
+                    </td>
+                    <td
+                      data-label="Region"
+                      className="tabular-mono whitespace-nowrap px-3 py-2.5 text-slate-300"
+                    >
+                      {item.provider_region}
+                    </td>
+                    <td data-label={activeTab === "quarantined" ? "Rule" : "Status"} className="px-3 py-2.5">
+                      {activeTab === "quarantined" ? (
+                        <div className="flex flex-col gap-1">
+                          <div className="flex flex-wrap gap-1.5">
+                            {badges.map((b) => (
+                              <span
+                                key={b.label}
+                                className={`tabular-mono inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold ${b.className}`}
+                              >
+                                {b.label}
+                              </span>
+                            ))}
+                          </div>
+                          {item.reasons?.length > 0 && (
+                            <span className="text-[11px] text-slate-300">
+                              {item.reasons.join("; ")}
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-md border border-emerald-400/35 bg-emerald-400/12 px-2 py-0.5 text-[11px] font-medium text-emerald-200">
+                          <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                          Passed all 3 checks
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {activeTab === "loaded" && run.rows_loaded > loadedRows.length && (
+        <p className="mt-2 text-[11px] text-slate-400">
+          Showing {loadedRows.length} representative loaded rows out of {run.rows_loaded} total loaded claims.
+        </p>
+      )}
+    </div>
+  );
+}
 
 export function PipelineDeck({
   deck,
@@ -99,7 +350,7 @@ export function PipelineDeck({
             Pipeline Deck
           </h1>
           <p className="mt-0.5 text-sm text-slate-300">
-            Monitor scheduled weekly/monthly ETL runs, inspect quarantined anomalies, and earn +150 XP per human-in-the-loop review.
+            Monitor scheduled weekly/monthly ETL runs, inspect individual loaded and quarantined synthetic claim rows, and earn +150 XP per review.
           </p>
         </div>
 
@@ -188,8 +439,8 @@ export function PipelineDeck({
             <code className="tabular-mono rounded bg-slate-950 px-1.5 py-0.5 text-cyan-200">
               python automation/weekly_etl.py
             </code>{" "}
-            validates 50 synthetic non-PHI records, logs anomalies, and spawns a new{" "}
-            <span className="text-cyan-200">+150 XP</span> Review Orb on your Drift Canvas.
+            validates 50 synthetic non-PHI records, saves loaded/quarantined CSVs, and sends row-level audit tables + a{" "}
+            <span className="text-cyan-200">+150 XP</span> Review Orb to DriftOS.
           </div>
         </div>
       </div>
@@ -303,7 +554,7 @@ export function PipelineDeck({
                   </div>
                 </div>
 
-                {/* Expandable Details & Review Form */}
+                {/* Expandable Details, Row-Level Inspector & Review Form */}
                 {isExpanded && (
                   <div className="border-t border-slate-800/90 bg-slate-950/50 px-5 py-4">
                     <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
@@ -311,7 +562,7 @@ export function PipelineDeck({
                       <div>
                         <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300">
                           <ShieldAlert className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
-                          <span>Data Quality & Quarantined Anomalies</span>
+                          <span>Data Quality &amp; Quarantined Anomalies</span>
                         </h3>
                         {run.anomalies.length === 0 ? (
                           <p className="mt-2.5 rounded-xl border border-emerald-400/25 bg-emerald-400/8 px-3.5 py-2.5 text-xs text-emerald-200">
@@ -382,6 +633,9 @@ export function PipelineDeck({
                         </div>
                       </div>
                     </div>
+
+                    {/* Row-Level Claim Inspector */}
+                    <ClaimRowsInspector run={run} />
                   </div>
                 )}
               </li>

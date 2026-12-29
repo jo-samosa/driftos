@@ -532,3 +532,102 @@ def test_firestore_write_through_and_cold_start_hydration():
         assert o3.id is not None and o3.id > orbs[0].id
     assert len(storage["orbs"]) == 2
 
+
+def test_pipeline_ingest_persists_claim_rows_and_stays_backward_compatible(client: TestClient):
+    from backend.models import PipelineRun
+    from backend.services.firestore_store import firestore_doc_to_model, model_to_firestore_doc
+
+    # 1. New ingest payload WITH loaded_rows + quarantined_rows
+    res = client.post(
+        "/api/pipelines/ingest",
+        json={
+            "run_key": "rows-test-2026-w53",
+            "pipeline_name": "weekly-synthetic-claims-etl",
+            "run_status": "WARNING",
+            "rows_extracted": 3,
+            "rows_loaded": 2,
+            "rows_quarantined": 1,
+            "anomalies": ["invalid non-positive billed_amount (-185.50) quarantined (row #3)"],
+            "loaded_rows": [
+                {
+                    "row": 1,
+                    "claim_id": "SYN-20261229-0001",
+                    "service_date": "2026-12-29",
+                    "cdt_code": "D1110",
+                    "billed_amount": 145.0,
+                    "provider_region": "NE-01",
+                    "reasons": [],
+                    "triggered_rules": [],
+                },
+                {
+                    "row": 2,
+                    "claim_id": "SYN-20261229-0002",
+                    "service_date": "2026-12-29",
+                    "cdt_code": "D0120",
+                    "billed_amount": 95.0,
+                    "provider_region": "MW-02",
+                    "reasons": [],
+                    "triggered_rules": [],
+                },
+            ],
+            "quarantined_rows": [
+                {
+                    "row": 3,
+                    "claim_id": "SYN-20261229-0003",
+                    "service_date": "2026-12-29",
+                    "cdt_code": "D2391",
+                    "billed_amount": -185.5,
+                    "provider_region": "SE-03",
+                    "reasons": ["invalid non-positive billed_amount (-185.50) quarantined (row #3)"],
+                    "triggered_rules": ["billed_amount <= 0 check"],
+                }
+            ],
+        },
+        headers={"X-API-Key": "test-secret-key"},
+    )
+    assert res.status_code == 201
+    run_body = res.json()["run"]
+    assert len(run_body["loaded_rows"]) == 2
+    assert len(run_body["quarantined_rows"]) == 1
+    assert run_body["quarantined_rows"][0]["billed_amount"] == -185.5
+    assert "billed_amount <= 0 check" in run_body["quarantined_rows"][0]["triggered_rules"]
+
+    # 2. Legacy ingest payload WITHOUT loaded_rows / quarantined_rows still succeeds cleanly
+    legacy = client.post(
+        "/api/pipelines/ingest",
+        json={
+            "run_key": "legacy-test-2026-w52",
+            "pipeline_name": "weekly-synthetic-claims-etl",
+            "run_status": "SUCCESS",
+            "rows_extracted": 10,
+            "rows_loaded": 10,
+            "rows_quarantined": 0,
+            "anomalies": [],
+        },
+        headers={"X-API-Key": "test-secret-key"},
+    )
+    assert legacy.status_code == 201
+    assert legacy.json()["run"]["loaded_rows"] == []
+    assert legacy.json()["run"]["quarantined_rows"] == []
+
+    # 3. Legacy Firestore document (missing loadedRowsJson/quarantinedRowsJson) hydrates cleanly
+    legacy_doc = {
+        "id": 9,
+        "ownerId": "owner",
+        "pipelineName": "weekly-synthetic-claims-etl",
+        "runStatus": "WARNING",
+        "rowsExtracted": 50,
+        "rowsLoaded": 47,
+        "rowsQuarantined": 3,
+        "anomaliesJson": '["1 duplicate skipped"]',
+        "reviewed": False,
+        "ranAt": "2026-12-28T00:00:00+00:00",
+    }
+    hydrated = firestore_doc_to_model(PipelineRun, "9", legacy_doc)
+    assert hydrated.loaded_rows_json == "[]"
+    assert hydrated.quarantined_rows_json == "[]"
+    serialized = model_to_firestore_doc(hydrated, "owner")
+    assert "loadedRowsJson" not in serialized
+    assert "quarantinedRowsJson" not in serialized
+
+

@@ -12,6 +12,7 @@ from sqlmodel import Session, select
 
 from backend.database import get_session
 from backend.models import (
+    ClaimRowPayload,
     Orb,
     PipelineDeckResponse,
     PipelineIngestRequest,
@@ -30,6 +31,28 @@ from backend.services.xp_engine import award_xp, build_profile_response
 router = APIRouter(prefix="/api/pipelines", tags=["pipelines"])
 
 PIPELINE_REVIEW_XP = 150
+MAX_STORED_CLAIM_ROWS = 200
+
+
+def _parse_claim_rows(raw_json: Optional[str]) -> list[ClaimRowPayload]:
+    """Safely deserialize row-level claim details (backward-compatible with older runs)."""
+    if not raw_json:
+        return []
+    try:
+        parsed = json.loads(raw_json)
+    except json.JSONDecodeError:
+        return []
+    if not isinstance(parsed, list):
+        return []
+    rows: list[ClaimRowPayload] = []
+    for item in parsed:
+        if not isinstance(item, dict):
+            continue
+        try:
+            rows.append(ClaimRowPayload.model_validate(item))
+        except Exception:
+            continue
+    return rows
 
 
 def _serialize_run(run: PipelineRun) -> PipelineRunRead:
@@ -49,6 +72,8 @@ def _serialize_run(run: PipelineRun) -> PipelineRunRead:
         rows_loaded=run.rows_loaded,
         rows_quarantined=run.rows_quarantined,
         anomalies=[str(a) for a in anomalies],
+        loaded_rows=_parse_claim_rows(getattr(run, "loaded_rows_json", None)),
+        quarantined_rows=_parse_claim_rows(getattr(run, "quarantined_rows_json", None)),
         reviewed=run.reviewed,
         review_notes=run.review_notes,
         ran_at=run.ran_at,
@@ -109,6 +134,11 @@ def ingest_pipeline_run(
                 duplicate=True,
             )
 
+    loaded_serialized = [r.model_dump() for r in payload.loaded_rows[:MAX_STORED_CLAIM_ROWS]]
+    quarantined_serialized = [
+        r.model_dump() for r in payload.quarantined_rows[:MAX_STORED_CLAIM_ROWS]
+    ]
+
     run = PipelineRun(
         run_key=effective_run_key,
         pipeline_name=payload.pipeline_name.strip(),
@@ -117,6 +147,8 @@ def ingest_pipeline_run(
         rows_loaded=payload.rows_loaded,
         rows_quarantined=payload.rows_quarantined,
         anomalies_json=json.dumps(payload.anomalies),
+        loaded_rows_json=json.dumps(loaded_serialized),
+        quarantined_rows_json=json.dumps(quarantined_serialized),
         reviewed=False,
         ran_at=payload.ran_at or utc_now(),
     )

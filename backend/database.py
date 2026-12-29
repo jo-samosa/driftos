@@ -63,13 +63,27 @@ def init_db(target_engine=None) -> None:
     active_engine = target_engine or engine
     SQLModel.metadata.create_all(active_engine)
 
-    # Additive column migration for existing SQLite / PostgreSQL databases
+    # Additive column migrations for existing SQLite / PostgreSQL databases
     inspector = inspect(active_engine)
-    if "orb" in inspector.get_table_names():
+    table_names = set(inspector.get_table_names())
+    if "orb" in table_names:
         cols = {col["name"] for col in inspector.get_columns("orb")}
         if "guide_json" not in cols:
             with active_engine.begin() as conn:
                 conn.execute(text("ALTER TABLE orb ADD COLUMN guide_json TEXT"))
+    if "pipelinerun" in table_names:
+        p_cols = {col["name"] for col in inspector.get_columns("pipelinerun")}
+        with active_engine.begin() as conn:
+            if "loaded_rows_json" not in p_cols:
+                conn.execute(
+                    text("ALTER TABLE pipelinerun ADD COLUMN loaded_rows_json TEXT DEFAULT '[]'")
+                )
+            if "quarantined_rows_json" not in p_cols:
+                conn.execute(
+                    text(
+                        "ALTER TABLE pipelinerun ADD COLUMN quarantined_rows_json TEXT DEFAULT '[]'"
+                    )
+                )
 
 
 def get_session() -> Generator[Session, None, None]:

@@ -184,6 +184,83 @@ dialog.drift-dialog::backdrop {
   scroll-snap-align: start;
 }
 
+/* Responsive scrollable data tables (Modern Web Guidance) */
+.claim-table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(360px, 55vh);
+  container-type: inline-size;
+}
+
+.claim-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.claim-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+}
+
+.claim-table tbody th[scope="row"] {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background: #0a0f1c;
+}
+
+@container (width < 580px) {
+  .claim-table,
+  .claim-table thead,
+  .claim-table tbody,
+  .claim-table tr,
+  .claim-table th,
+  .claim-table td {
+    display: block;
+  }
+
+  .claim-table thead {
+    display: none;
+  }
+
+  .claim-table tbody tr {
+    margin-block-end: 0.75rem;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 0.875rem;
+    overflow: hidden;
+    background: rgba(15, 23, 42, 0.55);
+  }
+
+  .claim-table tbody th[scope="row"] {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+    background: #111827;
+  }
+
+  .claim-table tbody td {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    text-align: right;
+  }
+
+  .claim-table tbody td::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #94a3b8;
+    text-align: left;
+  }
+}
+
 /* Forced Colors / High Contrast Mode fallbacks */
 @media (forced-colors: active) {
   .glass-panel,
@@ -198,3 +275,4 @@ dialog.drift-dialog::backdrop {
     outline-offset: 2px;
   }
 }
+

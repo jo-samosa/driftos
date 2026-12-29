@@ -69,6 +69,8 @@ class PipelineRun(SQLModel, table=True):
     rows_loaded: int = Field(default=0)
     rows_quarantined: int = Field(default=0)
     anomalies_json: str = Field(default="[]")
+    loaded_rows_json: str = Field(default="[]")
+    quarantined_rows_json: str = Field(default="[]")
     reviewed: bool = Field(default=False, index=True)
     review_notes: Optional[str] = Field(default=None)
     ran_at: datetime = Field(default_factory=utc_now)
@@ -185,6 +187,17 @@ class MemorySynthesizeResponse(BaseModel):
     proposals: list[ProposedQuest]
 
 
+class ClaimRowPayload(BaseModel):
+    row: int = PydanticField(default=0, ge=0)
+    claim_id: str = PydanticField(default="", max_length=64)
+    service_date: str = PydanticField(default="", max_length=32)
+    cdt_code: Optional[str] = PydanticField(default=None, max_length=32)
+    billed_amount: float = 0.0
+    provider_region: str = PydanticField(default="", max_length=32)
+    reasons: list[str] = PydanticField(default_factory=list)
+    triggered_rules: list[str] = PydanticField(default_factory=list)
+
+
 class PipelineIngestRequest(BaseModel):
     run_key: Optional[str] = PydanticField(default=None, max_length=128)
     pipeline_name: str = PydanticField(min_length=1, max_length=160)
@@ -193,6 +206,8 @@ class PipelineIngestRequest(BaseModel):
     rows_loaded: int = PydanticField(ge=0)
     rows_quarantined: int = PydanticField(ge=0)
     anomalies: list[str] = PydanticField(default_factory=list)
+    loaded_rows: list[ClaimRowPayload] = PydanticField(default_factory=list)
+    quarantined_rows: list[ClaimRowPayload] = PydanticField(default_factory=list)
     ran_at: Optional[datetime] = None
 
 
@@ -205,6 +220,8 @@ class PipelineRunRead(BaseModel):
     rows_loaded: int
     rows_quarantined: int
     anomalies: list[str]
+    loaded_rows: list[ClaimRowPayload] = PydanticField(default_factory=list)
+    quarantined_rows: list[ClaimRowPayload] = PydanticField(default_factory=list)
     reviewed: bool
     review_notes: Optional[str]
     ran_at: datetime

@@ -119,6 +119,10 @@ def model_to_firestore_doc(obj: Any, owner_id: str) -> dict[str, Any]:
             "reviewed": bool(obj.reviewed),
             "ranAt": _to_iso(obj.ran_at) or now_iso,
         }
+        if obj.loaded_rows_json and obj.loaded_rows_json != "[]":
+            doc["loadedRowsJson"] = str(obj.loaded_rows_json)
+        if obj.quarantined_rows_json and obj.quarantined_rows_json != "[]":
+            doc["quarantinedRowsJson"] = str(obj.quarantined_rows_json)
         if obj.run_key:
             doc["runKey"] = str(obj.run_key)
         if obj.review_notes:
@@ -196,6 +200,8 @@ def firestore_doc_to_model(model_cls: type, doc_id: str, data: dict[str, Any]) -
             rows_loaded=int(data.get("rowsLoaded", 0)),
             rows_quarantined=int(data.get("rowsQuarantined", 0)),
             anomalies_json=str(data.get("anomaliesJson", "[]")),
+            loaded_rows_json=str(data.get("loadedRowsJson") or "[]"),
+            quarantined_rows_json=str(data.get("quarantinedRowsJson") or "[]"),
             reviewed=bool(data.get("reviewed", False)),
             review_notes=data.get("reviewNotes"),
             ran_at=_parse_dt(data.get("ranAt"), fallback=utc_now()) or utc_now(),

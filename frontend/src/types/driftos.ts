@@ -133,6 +133,17 @@ export interface MemorySynthesizeResponse {
   proposals: ProposedQuest[];
 }
 
+export interface ClaimRow {
+  row: number;
+  claim_id: string;
+  service_date: string;
+  cdt_code: string | null;
+  billed_amount: number;
+  provider_region: string;
+  reasons: string[];
+  triggered_rules: string[];
+}
+
 export interface PipelineRun {
   id: number;
   run_key: string | null;
@@ -142,6 +153,8 @@ export interface PipelineRun {
   rows_loaded: number;
   rows_quarantined: number;
   anomalies: string[];
+  loaded_rows?: ClaimRow[];
+  quarantined_rows?: ClaimRow[];
   reviewed: boolean;
   review_notes: string | null;
   ran_at: string;

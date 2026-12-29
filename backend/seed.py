@@ -252,6 +252,8 @@ def seed_database(target_engine=None) -> dict[str, int]:
         counts["memories"] = len(starter_memories)
 
         # 4. Sample Pipeline Runs (1 reviewed baseline + 1 fresh unreviewed WARNING run)
+        seed_day_w51 = (now - timedelta(days=7)).strftime("%Y-%m-%d")
+        seed_day_w52 = now.strftime("%Y-%m-%d")
         starter_runs = [
             PipelineRun(
                 run_key="seed-2026-w51-synthetic-claims",
@@ -261,6 +263,41 @@ def seed_database(target_engine=None) -> dict[str, int]:
                 rows_loaded=50,
                 rows_quarantined=0,
                 anomalies_json=json.dumps([]),
+                loaded_rows_json=json.dumps(
+                    [
+                        {
+                            "row": 1,
+                            "claim_id": "SYN-20261221-0001",
+                            "service_date": seed_day_w51,
+                            "cdt_code": "D0120",
+                            "billed_amount": 95.00,
+                            "provider_region": "NE-01",
+                            "reasons": [],
+                            "triggered_rules": [],
+                        },
+                        {
+                            "row": 2,
+                            "claim_id": "SYN-20261221-0002",
+                            "service_date": seed_day_w51,
+                            "cdt_code": "D1110",
+                            "billed_amount": 148.50,
+                            "provider_region": "MW-02",
+                            "reasons": [],
+                            "triggered_rules": [],
+                        },
+                        {
+                            "row": 3,
+                            "claim_id": "SYN-20261221-0003",
+                            "service_date": seed_day_w51,
+                            "cdt_code": "D2740",
+                            "billed_amount": 1090.00,
+                            "provider_region": "SE-03",
+                            "reasons": [],
+                            "triggered_rules": [],
+                        },
+                    ]
+                ),
+                quarantined_rows_json=json.dumps([]),
                 reviewed=True,
                 review_notes=(
                     "Baseline synthetic schema check passed cleanly with 100% load rate and verified "
@@ -277,9 +314,99 @@ def seed_database(target_engine=None) -> dict[str, int]:
                 rows_quarantined=3,
                 anomalies_json=json.dumps(
                     [
-                        "1 duplicate claim_id skipped (CLM-2026-0014) — idempotency guard held",
-                        "1 missing CDT procedure_code quarantined (row #27)",
-                        "1 negative billed_amount (-145.00) quarantined (row #41)",
+                        "duplicate claim_id skipped (SYN-20261228-0004)",
+                        "missing or unrecognized CDT code quarantined (row #25)",
+                        "invalid non-positive billed_amount (-185.50) quarantined (row #38)",
+                    ]
+                ),
+                loaded_rows_json=json.dumps(
+                    [
+                        {
+                            "row": 1,
+                            "claim_id": "SYN-20261228-0001",
+                            "service_date": seed_day_w52,
+                            "cdt_code": "D0120",
+                            "billed_amount": 112.00,
+                            "provider_region": "NE-01",
+                            "reasons": [],
+                            "triggered_rules": [],
+                        },
+                        {
+                            "row": 2,
+                            "claim_id": "SYN-20261228-0002",
+                            "service_date": seed_day_w52,
+                            "cdt_code": "D1110",
+                            "billed_amount": 165.00,
+                            "provider_region": "MW-02",
+                            "reasons": [],
+                            "triggered_rules": [],
+                        },
+                        {
+                            "row": 3,
+                            "claim_id": "SYN-20261228-0003",
+                            "service_date": seed_day_w52,
+                            "cdt_code": "D2391",
+                            "billed_amount": 284.75,
+                            "provider_region": "SW-04",
+                            "reasons": [],
+                            "triggered_rules": [],
+                        },
+                        {
+                            "row": 4,
+                            "claim_id": "SYN-20261228-0004",
+                            "service_date": seed_day_w52,
+                            "cdt_code": "D0274",
+                            "billed_amount": 142.00,
+                            "provider_region": "SE-03",
+                            "reasons": [],
+                            "triggered_rules": [],
+                        },
+                        {
+                            "row": 5,
+                            "claim_id": "SYN-20261228-0005",
+                            "service_date": seed_day_w52,
+                            "cdt_code": "D4341",
+                            "billed_amount": 640.00,
+                            "provider_region": "NW-05",
+                            "reasons": [],
+                            "triggered_rules": [],
+                        },
+                    ]
+                ),
+                quarantined_rows_json=json.dumps(
+                    [
+                        {
+                            "row": 12,
+                            "claim_id": "SYN-20261228-0004",
+                            "service_date": seed_day_w52,
+                            "cdt_code": "D2740",
+                            "billed_amount": 985.00,
+                            "provider_region": "SE-03",
+                            "reasons": ["duplicate claim_id skipped (SYN-20261228-0004)"],
+                            "triggered_rules": ["seen_ids duplicate check"],
+                        },
+                        {
+                            "row": 25,
+                            "claim_id": "SYN-20261228-0025",
+                            "service_date": seed_day_w52,
+                            "cdt_code": None,
+                            "billed_amount": 412.20,
+                            "provider_region": "MW-02",
+                            "reasons": ["missing or unrecognized CDT code quarantined (row #25)"],
+                            "triggered_rules": ["VALID_CDT_CODES check"],
+                        },
+                        {
+                            "row": 38,
+                            "claim_id": "SYN-20261228-0038",
+                            "service_date": seed_day_w52,
+                            "cdt_code": "D2391",
+                            "billed_amount": -185.50,
+                            "provider_region": "NE-01",
+                            "reasons": [
+                                "invalid non-positive billed_amount (-185.50) quarantined (row #38)"
+                            ],
+                            "triggered_rules": ["billed_amount <= 0 check"],
+                        },
                     ]
                 ),
                 reviewed=False,

@@ -21,6 +21,53 @@ def test_weekly_etl_quarantines_bad_rows_and_prevents_duplicates():
     assert any("duplicate claim_id" in a for a in result.anomalies)
     assert any("CDT code" in a for a in result.anomalies)
     assert any("billed_amount" in a for a in result.anomalies)
+    assert len(result.loaded_rows) == 47
+    assert len(result.quarantined_rows) == 3
+    all_rules = [r for q in result.quarantined_rows for r in q["triggered_rules"]]
+    assert "seen_ids duplicate check" in all_rules
+    assert "VALID_CDT_CODES check" in all_rules
+    assert "billed_amount <= 0 check" in all_rules
+
+
+def test_weekly_etl_writes_loaded_and_quarantined_csvs_and_trace(tmp_path, monkeypatch):
+    import csv
+    from automation import weekly_etl
+
+    monkeypatch.setattr(weekly_etl, "REPORT_PATH", tmp_path / "latest_run.md")
+    monkeypatch.setattr(weekly_etl, "CSV_LOG_PATH", tmp_path / "data_quality_log.csv")
+    monkeypatch.setattr(weekly_etl, "LOADED_CLAIMS_CSV_PATH", tmp_path / "latest_loaded_claims.csv")
+    monkeypatch.setattr(
+        weekly_etl, "QUARANTINED_CLAIMS_CSV_PATH", tmp_path / "latest_quarantined_claims.csv"
+    )
+
+    records = weekly_etl.extract_synthetic_batch(batch_size=50, seed=7)
+    clean_rows, quarantined, result = weekly_etl.transform_and_validate(records, run_key="dry-run-001")
+    weekly_etl.write_review_artifacts(result, clean_rows=clean_rows, quarantined=quarantined)
+
+    loaded_csv = list(csv.DictReader((tmp_path / "latest_loaded_claims.csv").open(encoding="utf-8")))
+    quar_csv = list(
+        csv.DictReader((tmp_path / "latest_quarantined_claims.csv").open(encoding="utf-8"))
+    )
+    assert len(loaded_csv) == 47
+    assert len(quar_csv) == 3
+    expected_cols = [
+        "row",
+        "claim_id",
+        "service_date",
+        "cdt_code",
+        "billed_amount",
+        "provider_region",
+        "reasons",
+    ]
+    assert list(loaded_csv[0].keys()) == expected_cols
+    assert list(quar_csv[0].keys()) == expected_cols
+    assert all(row["reasons"] for row in quar_csv)
+
+    report_md = (tmp_path / "latest_run.md").read_text(encoding="utf-8")
+    assert "## How This Run Worked" in report_md
+    assert "if rec.claim_id in seen_ids:" in report_md
+    assert "VALID_CDT_CODES" in report_md
+    assert "if rec.billed_amount <= 0:" in report_md
 
 
 def test_progress_log_markdown_formatting():

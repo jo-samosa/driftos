@@ -242,6 +242,16 @@
           "description": "JSON array of anomaly descriptions.",
           "maxLength": 10000
         },
+        "loadedRowsJson": {
+          "type": "string",
+          "description": "Optional JSON array of validated synthetic claim rows loaded cleanly.",
+          "maxLength": 120000
+        },
+        "quarantinedRowsJson": {
+          "type": "string",
+          "description": "Optional JSON array of quarantined synthetic claim rows with triggered rules and reasons.",
+          "maxLength": 60000
+        },
         "reviewed": {
           "type": "boolean",
           "description": "Whether the run has been reviewed."

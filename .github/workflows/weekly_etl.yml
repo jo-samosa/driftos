@@ -33,6 +33,6 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add automation/latest_run.md automation/data_quality_log.csv PROGRESS_LOG.md
+          git add automation/latest_run.md automation/data_quality_log.csv automation/latest_loaded_claims.csv automation/latest_quarantined_claims.csv PROGRESS_LOG.md
           git diff --cached --quiet || git commit -m "chore(etl): log weekly synthetic claims run and progress timeline"
           git push
