@@ -1,4 +1,4 @@
 row,claim_id,service_date,cdt_code,billed_amount,provider_region,reasons
-12,SYN-20261229-0004,2026-12-29,D1110,119.14,SE-03,duplicate claim_id skipped (SYN-20261229-0004)
-25,SYN-20261229-0025,2026-12-29,,382.79,MW-02,missing or unrecognized CDT code quarantined (row #25)
+12,SYN-20261229-0004,2026-12-29,D2391,645.45,SW-04,duplicate claim_id skipped (SYN-20261229-0004)
+25,SYN-20261229-0025,2026-12-29,,224.93,NE-01,missing or unrecognized CDT code quarantined (row #25)
 38,SYN-20261229-0038,2026-12-29,D4341,-185.50,NW-05,invalid non-positive billed_amount (-185.50) quarantined (row #38)

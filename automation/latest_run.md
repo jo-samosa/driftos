@@ -2,7 +2,7 @@
 
 - **Pipeline:** `weekly-synthetic-claims-etl`
 - **Run Key (Idempotency):** `weekly-2026-w53-weekly-synthetic-claims-etl`
-- **Timestamp (UTC):** `2026-12-29T06:37:26.778617+00:00`
+- **Timestamp (UTC):** `2026-12-29T07:23:17.399590+00:00`
 - **Status:** **WARNING**
 - **Row Artifacts:** [`latest_loaded_claims.csv`](./latest_loaded_claims.csv) (47 rows) · [`latest_quarantined_claims.csv`](./latest_quarantined_claims.csv) (3 rows)
 
@@ -34,6 +34,6 @@
 
 | Row # | Claim ID | CDT Code | Billed Amount | Region | Rule & Code Line Triggered | Reason |
 | ---: | --- | --- | ---: | --- | --- | --- |
-| 12 | `SYN-20261229-0004` | `D1110` | $119.14 | `SE-03` | `if rec.claim_id in seen_ids:` (`weekly_etl.py:174`) | duplicate claim_id skipped (SYN-20261229-0004) |
-| 25 | `SYN-20261229-0025` | `NULL` | $382.79 | `MW-02` | `if not rec.cdt_code or rec.cdt_code not in VALID_CDT_CODES:` (`weekly_etl.py:177`) | missing or unrecognized CDT code quarantined (row #25) |
+| 12 | `SYN-20261229-0004` | `D2391` | $645.45 | `SW-04` | `if rec.claim_id in seen_ids:` (`weekly_etl.py:174`) | duplicate claim_id skipped (SYN-20261229-0004) |
+| 25 | `SYN-20261229-0025` | `NULL` | $224.93 | `NE-01` | `if not rec.cdt_code or rec.cdt_code not in VALID_CDT_CODES:` (`weekly_etl.py:177`) | missing or unrecognized CDT code quarantined (row #25) |
 | 38 | `SYN-20261229-0038` | `D4341` | -$185.50 | `NW-05` | `if rec.billed_amount <= 0:` (`weekly_etl.py:180`) | invalid non-positive billed_amount (-185.50) quarantined (row #38) |

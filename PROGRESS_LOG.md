@@ -1,24 +1,24 @@
 # DriftOS — Completed Progress Log
 
-> Auto-synced from DriftOS Observatory (`https://driftos-orbit.cloud.run`) · Last updated: `2026-12-29 03:45 UTC`
+> Auto-synced from DriftOS Observatory (`https://driftos-orbit.cloud.run`) · Last updated: `2026-12-29 07:23 UTC`
 
 ## Overview
 
 | Metric | Value |
 | --- | ---: |
-| Current Level | **Level 2** |
-| Total XP | **360 XP** |
-| Momentum Meter | **64%** |
-| Completed Milestones Logged | **6** |
-| Quest Orbs Cleared | 2 |
-| Weekly ETL Runs Reviewed | 1 |
+| Current Level | **Level 3** |
+| Total XP | **660 XP** |
+| Momentum Meter | **94%** |
+| Completed Milestones Logged | **10** |
+| Quest Orbs Cleared | 4 |
+| Weekly ETL Runs Reviewed | 3 |
 | Shipped Builds & Milestones | 3 |
 
 ## Skill Track XP Breakdown
 
 | Skill Track | Logged XP |
 | --- | ---: |
-| Data & ETL | 150 XP |
+| Data & ETL | 750 XP |
 | App Dev | 110 XP |
 | AI Auto | 0 XP |
 | Portfolio | 100 XP |
@@ -28,8 +28,16 @@
 
 ### 2026-12-29
 
+- **Review ETL Run: weekly-synthetic-claims-etl** (`Orb Completed · Data & ETL · +150 XP · 15m`)
+  - Status: WARNING | 47/50 loaded, 3 quarantined. Notes: duplicate claim_id skipped (SYN-20261229-0004); missing or unrecognized CDT code quarantined (row #25).
+- **Review ETL Run: weekly-synthetic-claims-etl** (`Orb Completed · Data & ETL · +150 XP · 15m`)
+  - Status: WARNING | 47/50 loaded, 3 quarantined. Caught 1 duplicate claim ID, 1 missing CDT code, and 1 negative billed amount. Log reflection in Pipeline Deck.
+- **Reviewed ETL: weekly-synthetic-claims-etl** (`ETL Reviewed · Data & ETL · +150 XP`)
+  - WARNING · 47/50 loaded (94.0% clean) — 47/50 rows loaded (94.0% clean)
 - **Shipped: DriftOS Personal Skill-Growth Observatory** (`Shipped Build · App Dev · +100 XP`)
   - Interactive floating orb hub + persistent Memory Vault + Brainstorm Hyperwidget + live ETL webhook receiver.
+- **Reviewed ETL: weekly-synthetic-claims-etl** (`ETL Reviewed · Data & ETL · +150 XP`)
+  - WARNING · 47/50 loaded (94.0% clean) — 47/50 rows loaded (94.0% clean)
 ### 2026-12-27
 
 - **Shipped: Structured Gemini Output + Deterministic Fallback** (`Shipped Build · AI Auto · +100 XP`)

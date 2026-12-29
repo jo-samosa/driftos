@@ -3,3 +3,4 @@ ran_at,run_key,pipeline_name,run_status,rows_extracted,rows_loaded,rows_quaranti
 2026-12-27T12:29:58.797087+00:00,live-demo-2026-w52,weekly-synthetic-claims-etl,WARNING,50,47,3,3
 2026-12-28T19:36:43.890256+00:00,weekly-2026-w53-weekly-synthetic-claims-etl,weekly-synthetic-claims-etl,WARNING,50,47,3,3
 2026-12-29T06:37:26.778617+00:00,weekly-2026-w53-weekly-synthetic-claims-etl,weekly-synthetic-claims-etl,WARNING,50,47,3,3
+2026-12-29T07:23:17.399590+00:00,weekly-2026-w53-weekly-synthetic-claims-etl,weekly-synthetic-claims-etl,WARNING,50,47,3,3
